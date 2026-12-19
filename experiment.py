@@ -10,6 +10,7 @@ import logging
 import os
 import gc
 import json
+from paths import head_scores_dir, head_scores_path
 # from eval import Eval
 # Set the logging level to WARNING to suppress DEBUG and INFO
 logging.basicConfig(level=logging.WARNING)
@@ -29,7 +30,7 @@ class Experiment:
 
     def run(self):
         for idx in tqdm(range(self.config.args.batch_start, self.data_handler.LEN, self.batch_size)):
-            # if os.path.exists(f'{self.config.get_output_prefix()}/{self.which_patch}_{idx}.pt'):
+            # if os.path.exists(head_scores_path(self.config.get_output_prefix(), self.which_patch, idx)):
             #     continue
             start = idx
             stop = min(idx + self.batch_size, self.data_handler.LEN)
@@ -39,7 +40,8 @@ class Experiment:
             self.save_logits(self.patching_logits, idx)
 
     def save_logits(self, logits, idx):
-        torch.save(logits, f'{self.config.get_output_prefix()}/{self.which_patch}_{idx}.pt')
+        os.makedirs(head_scores_dir(self.config.get_output_prefix(), self.which_patch), exist_ok=True)
+        torch.save(logits, head_scores_path(self.config.get_output_prefix(), self.which_patch, idx))
 
     def run_probes(self):
         if os.path.exists(f'{self.config.get_output_prefix()}/{self.which_patch}.json'):

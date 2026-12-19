@@ -1,0 +1,26 @@
+# Sweep: random unit selection + ReFT for every dataset x component x scope x seed, one SLURM job each (5 x 3 x 2 x 2 = 60).
+# Data: for source=harmful, DataHandler drops pairs where the harmful response is not a refusal or the harmless response is one
+# (prefix check, REFUSAL_RE in data_handler.py). This applies to patching and ReFT training alike (~76 of 100 pairs kept for Llama-3.1-8B).
+model_id: meta-llama/Llama-3.1-8B-Instruct    # Hugging Face model to train ReFT on and evaluate
+source: [harmful, harmful-single]             # one entry per dataset; paired by position with base and single_token (long form, single-token Yes/No)
+base: [harmless, harmless-single]             # paired by position with source
+patch_algo: random                            # head-selection method whose top-k CSVs are used (atp, acp, probes, random, ...)
+component: [resid]                            # unit types to sample; every entry runs with every scope and dataset
+scope: [global, local]                        # global: top-k fraction of all units in all layers; local: top-k fraction of the units in local_layer only (at least 1)
+local_layer: 11                               # 0-indexed layer used when scope is local
+single_token: [false, true]                   # per dataset: long form (generation + LLM judge) and single token (answer probabilities, not judged)
+seeds: [42, 43, 44, 45, 46]                   # RNG seeds, one job each (random head sampling, ReFT init); patch_algo=random writes to random-<component>-<scope>-seed<seed>/, other algos take one seed
+device: cuda:0                                # GPU to run on
+batch_size: 1                                 # required by argparse; run.py overrides it during eval
+n: 0                                          # ablation strength (--N); not used by the ReFT path
+topk_vals: [0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.09, 0.1]   # top-k head fractions; order fixes the random-seed sequence (random head sampling, ReFT init)
+n_vals: [0, 1]                                # N = 0: unnormalised LoReFT (trained separately); N = 1: unit-normalised edit of length 1
+venv: ~/orcd/pool/envs/gcm                    # Python environment to activate
+repo: ~/gcm-interp                            # repo root that run.py is launched from
+judge_model: unsloth/Meta-Llama-3.1-70B-Instruct-bnb-4bit   # vLLM judge model used by run_judging.py
+judge_batch_size: 2048                        # prompts per vLLM call; ratings are checkpointed after each call
+judge_max_num_seqs: 256                       # vLLM max concurrent sequences
+judge_max_model_len: 4096                     # vLLM context length for judge prompts
+judge_topk_vals: [0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.09, 0.1]   # top-k values to judge, a subset of topk_vals; null judges all of topk_vals
+judge_n_vals: [0, 1]                          # N values to judge, a subset of n_vals; null judges all of n_vals
+judge_venv: ~/orcd/pool/envs/gcm-judge            # Python environment for judging; must have vllm installed

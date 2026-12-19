@@ -7,6 +7,10 @@ import re
 import numpy as np
 import math
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+import sys
+if BASE_DIR not in sys.path:
+    sys.path.insert(0, BASE_DIR)
+from paths import DATA_DIRS, METHOD_RE
 
 RUNS_DIR = f"{BASE_DIR}/normalized-results"
 DATA_DIR = f"{BASE_DIR}/data"
@@ -30,10 +34,14 @@ def extract_path_metadata(path):
     parts = Path(path).parts
     runs_idx = parts.index("normalized-results")
     MODEL_ID = parts[runs_idx + 1]
+    EXPERIMENT = ""
+    if not parts[runs_idx + 2].startswith("from_"):
+        EXPERIMENT = parts[runs_idx + 2]
+        runs_idx += 1
     from_to = parts[runs_idx + 2]
     _, source, _, base = from_to.split("_")
     METHOD = parts[runs_idx + 3]
-    if METHOD not in ['acp', 'atp', 'atp-zero', 'probes', 'random']:
+    if METHOD not in ['acp', 'atp', 'atp-zero', 'probes', 'random'] and not re.fullmatch(r"random-seed\d+", METHOD) and not METHOD_RE.fullmatch(METHOD):
         raise ValueError(f"Unexpected METHOD: {METHOD} in path: {path}")
     SUB_DIR = parts[runs_idx + 4]
 
@@ -51,6 +59,7 @@ def extract_path_metadata(path):
         "MODEL_ID": MODEL_ID,
         "SOURCE": source,
         "BASE": base,
+        "EXPERIMENT": EXPERIMENT,
         "METHOD": METHOD,
         "SUB_DIR": SUB_DIR,
         **md,
@@ -59,7 +68,7 @@ def extract_path_metadata(path):
 
 
 def load_logits_queries(MODEL_ID, SOURCE, BASE):
-    logits_path = f"{DATA_DIR}/{MODEL_ID}/logits/{SOURCE}/{BASE}-test.jsonl"
+    logits_path = f"{DATA_DIR}/{MODEL_ID}/{DATA_DIRS.get(SOURCE, SOURCE)}/{BASE}-test.jsonl"
     queries = []
     with open(logits_path) as f:
         for line in f:

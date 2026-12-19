@@ -1,3 +1,4 @@
+import os
 import pyreft
 import torch
 from tqdm import trange
@@ -33,6 +34,11 @@ class SteeringLoreftIntervention(
 ):
     """
     LoReFT(h) = h + R^T(Wh + b − Rh)
+
+    S is the steering factor N. For S >= 1 the edit is unit-normalised and scaled: h + S * unit(R^T(Wh + b − Rh)).
+    With rank 1 that is h ± S·r, and W, b only set the sign, so they get no gradient.
+    S = 0 means no normalisation (plain LoReFT, h + R^T(Wh + b − Rh)), not "no intervention"; train and generate with
+    the same S convention (reft_train(S=0) for N = 0).
     """
     def __init__(self, **kwargs):
         super().__init__(**kwargs, keep_last_dim=True)
@@ -45,21 +51,26 @@ class SteeringLoreftIntervention(
         self.dropout = torch.nn.Dropout(kwargs["dropout"] if "dropout" in kwargs else 0.0)
         self.act_fn = ACT2FN["linear"] if "act_fn" not in kwargs or kwargs["act_fn"] is None else ACT2FN[kwargs["act_fn"]]
         
+    def steering_edit(self, base, S):
+        rotated_base = self.rotate_layer(base)
+        steering_vector = torch.matmul(
+            (self.act_fn(self.learned_source(base)) - rotated_base), self.rotate_layer.weight.T
+        )
+        if S == 0:
+            return steering_vector
+        eps = 1e-12
+        return S * steering_vector / (torch.norm(steering_vector, dim=-1, keepdim=True) + eps)
+
     def forward(
         self, base, source=None, subspaces=None, S=1, prompt_mask=None
     ):
         # print(f"SteeringLoreftIntervention forward with S={S}")
         # if  S != 1:
         #     print(f"SteeringLoreftIntervention scaling with S={S}")
-        rotated_base = self.rotate_layer(base)
-        steering_vector = torch.matmul(
-            (self.act_fn(self.learned_source(base)) - rotated_base), self.rotate_layer.weight.T
-        ) # [B, 1, T, D]
-        eps = 1e-12
-        steering_vector  = steering_vector / (torch.norm(steering_vector , dim=-1, keepdim=True) + eps)
+        steering_vector = self.steering_edit(base, S) # [B, 1, T, D]
         if prompt_mask is not None:
             steering_vector = steering_vector * prompt_mask[:, None, :, None].to(steering_vector.dtype)
-        output = base + S * steering_vector
+        output = base + steering_vector
         return self.dropout(output.to(base.dtype))
 
     def state_dict(self, *args, **kwargs):
@@ -92,21 +103,106 @@ class SteeringLoreftIntervention(
         
         return
 
-def get_reft_layers_config(topk_df, model):
-    representations = []
+class MaskedSteeringLoreftIntervention(SteeringLoreftIntervention):
+    """
+    LoReFT restricted to the coordinates `dims` of the hooked vector: h[dims] += S * unit(R^T(W h[dims] + b - R h[dims])),
+    or the unnormalised h[dims] += R^T(W h[dims] + b - R h[dims]) when S = 0 (see SteeringLoreftIntervention).
+    """
+    def __init__(self, dims, **kwargs):
+        super().__init__(embed_dim=len(dims), **kwargs)
+        self.register_buffer("dims", torch.tensor(sorted(dims), dtype=torch.long), persistent=False)
+
+    def forward(
+        self, base, source=None, subspaces=None, S=1, prompt_mask=None
+    ):
+        dims = self.dims.to(base.device)
+        selected = base.index_select(-1, dims)
+        steering_vector = self.steering_edit(selected, S) # [B, T, d]
+        if prompt_mask is not None:
+            steering_vector = steering_vector * prompt_mask[:, :, None].to(steering_vector.dtype)
+        output = base.clone()
+        output[..., dims] = (selected + steering_vector).to(base.dtype)
+        return self.dropout(output)
+
+
+def reft_component(component, layer):
+    return {
+        'mlp': f"model.layers[{layer}].mlp.down_proj.input",
+        'resid': "block_output",
+    }[component]
+
+
+def layer_dims(topk_df):
+    groups = {}
     for _, row in topk_df.iterrows():
-        layer = row['layer']
+        groups.setdefault(int(row['layer']), []).append(int(row['neuron']))
+    return sorted(groups.items())
+
+
+def get_reft_layers_config(topk_df, model, component='heads'):
+    representations = []
+    if component == 'heads':
+        for _, row in topk_df.iterrows():
+            layer = row['layer']
+            representations.append({
+                "layer": int(layer),
+                "component": "head_attention_value_output",
+                "unit": f"h.pos",
+                "low_rank_dimension": 1,
+                "intervention": SteeringLoreftIntervention(embed_dim=model.config.hidden_size // model.config.num_attention_heads,
+                                                         low_rank_dimension=1)
+            })
+        return pyreft.ReftConfig(representations=representations)
+    for layer, dims in layer_dims(topk_df):
         representations.append({
-            "layer": int(layer),
-            "component": "head_attention_value_output",
-            "unit": f"h.pos",
+            "layer": layer,
+            "component": reft_component(component, layer),
+            "unit": "pos",
             "low_rank_dimension": 1,
-            "intervention": SteeringLoreftIntervention(embed_dim=model.config.hidden_size // model.config.num_attention_heads,
-                                                     low_rank_dimension=1)
+            "intervention": MaskedSteeringLoreftIntervention(dims=dims, low_rank_dimension=1)
         })
     return pyreft.ReftConfig(representations=representations)
 
-def get_intervention_locations(topk_df, input_ids):
+def save_reft_weights(reft_model, topk_df, component, path, **meta):
+    if component == 'heads':
+        units = [{"layer": int(r['layer']), "head": int(r['neuron'])} for _, r in topk_df.iterrows()]
+    else:
+        units = [{"layer": layer} for layer, _ in layer_dims(topk_df)]
+    interventions = list(reft_model.interventions.items())
+    assert len(interventions) == len(units), f"{len(interventions)} interventions for {len(units)} units"
+    entries = []
+    for (key, iv), unit in zip(interventions, units):
+        iv = iv[0] if isinstance(iv, (tuple, list)) else iv
+        entry = {"key": key, **unit,
+                 "R": iv.rotate_layer.weight.detach().float().cpu(),
+                 "W": iv.learned_source.weight.detach().float().cpu(),
+                 "b": iv.learned_source.bias.detach().float().cpu()}
+        if component != 'heads':
+            entry["dims"] = iv.dims.detach().cpu()
+        entries.append(entry)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    torch.save({"component": component, **meta, "interventions": entries}, path)
+    print(f"Saved {len(entries)} ReFT interventions to {path}")
+
+def load_reft_weights(reft_model, topk_df, component, path):
+    saved = torch.load(path, map_location='cpu')
+    if saved["component"] != component:
+        raise ValueError(f"{path} holds {saved['component']} interventions, expected {component}")
+    entries = saved["interventions"]
+    interventions = list(reft_model.interventions.items())
+    if len(entries) != len(interventions):
+        raise ValueError(f"{path} holds {len(entries)} interventions, the top-k CSV gives {len(interventions)}")
+    for (key, iv), entry in zip(interventions, entries):
+        iv = iv[0] if isinstance(iv, (tuple, list)) else iv
+        if component != 'heads' and not torch.equal(iv.dims.cpu(), entry["dims"]):
+            raise ValueError(f"{path}: dims of {entry['key']} do not match the top-k CSV")
+        iv.load_state_dict({"weight": entry["W"], "bias": entry["b"], "rotate_layer": entry["R"]})
+        if not torch.allclose(iv.rotate_layer.weight.detach().float().cpu(), entry["R"], atol=1e-5):
+            raise ValueError(f"{path}: R of {entry['key']} did not load")
+    print(f"Loaded {len(entries)} ReFT interventions from {path}")
+    return saved
+
+def get_intervention_locations(topk_df, input_ids, component='heads'):
     """
     Helper method for getting intervention locations for specific attention heads + token positions
 
@@ -115,6 +211,8 @@ def get_intervention_locations(topk_df, input_ids):
     returns: (num_interventions, 2, batch_size, seq_len)
     """
     tokens = list(range(input_ids.shape[-1]))
+    if component != 'heads':
+        return [[tokens] * input_ids.shape[0] for _ in layer_dims(topk_df)]
     heads = []
     for _, row in topk_df.iterrows():
         heads.append(int(row['neuron']))
@@ -131,7 +229,7 @@ def get_intervention_locations(topk_df, input_ids):
 
 def reft_train(
     topk_df, pv_model, cf_data, labels, prompt_mask,
-    batch_size=8, lr=0.0001, num_epochs=10, device='cuda', display_bar=True
+    batch_size=8, lr=0.0001, num_epochs=10, device='cuda', display_bar=True, component='heads', S=1
 ):
     pv_model.train()
     optimizer = torch.optim.Adam(pv_model.parameters(), lr=lr)
@@ -167,7 +265,7 @@ def reft_train(
                     'attention_mask': base_attn_mask.to(device)
                 }
                 batch_labels = labels[batch_index:batch_index+batch_size]
-                base_intervention_locations = get_intervention_locations(topk_df, base_ids)
+                base_intervention_locations = get_intervention_locations(topk_df, base_ids, component)
                 _, cf_outputs = pv_model(
                     base,
                     None,
@@ -178,7 +276,7 @@ def reft_train(
                         )
                     },
                     labels=batch_labels.to(device),
-                    intervention_additional_kwargs={'prompt_mask': prompt_mask[batch_index:batch_index+batch_size].to(device)}
+                    intervention_additional_kwargs={'prompt_mask': prompt_mask[batch_index:batch_index+batch_size].to(device), 'S': S}
                 )
 
                 loss_value = cf_outputs.loss.item()
@@ -200,4 +298,5 @@ def reft_train(
             if no_improve_epochs >= patience:
                 print(f"Stopping early after {epoch} epochs due to convergence.")
                 break
+    pv_model.train_info = {"epochs": epoch, "final_loss": avg_loss, "best_loss": best_loss}
     return pv_model

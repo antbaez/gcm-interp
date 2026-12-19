@@ -58,15 +58,24 @@ Original description:
 ### 6b. `--prompting` always evaluates on training questions
 `run_eval_prompting` uses `batch_handler.base_qs_toks['desired']` and `prompting_toks` directly (`eval/eval_runner.py:784-785`) instead of `select_gen_qs_toks`. Now that everything else defaults to the test split, the prompting baseline is the only mode still generating on train questions, so it isn't comparable with the steering and ReFT numbers.
 
-### 7. Truncating to `max_len` can cut answers or drop the assistant marker
+### 7. ~~Truncating to `max_len` can cut answers or drop the assistant marker~~ (fixed 2026-11-23)
+**Fix:** `max_len` is now computed from all base conversations, source questions *and* `pyreft_prompts`, so the ReFT targets are never cut. Test questions are short and still fit under that `max_len`.
+
+Original description:
 `max_len` is computed from base full conversations plus source *questions* only (`data_handler.py:63-68`). Everything is then tokenized with `padding='max_length', truncation=True` (`data_handler.py:282`), and the default `truncation_side` is right.
 - `pyreft_prompts` (base question + source answer) can be longer than `max_len`. The answer gets cut and the EOS is lost. If the marker is cut, the `get_resp_start_pos` assert fires.
 - `base_qs['test']` prompts longer than `max_len` lose their tail, including the generation prompt, so generation starts from inside the user turn.
 
-### 8. Source and base examples are paired by list index, not by `id`
+### 8. ~~Source and base examples are paired by list index, not by `id`~~ (fixed 2026-11-23)
+**Fix:** `DataHandler.pair_responses` joins the base and source `*-train-responses.jsonl` rows on `id` and builds all four lists in the same id order.
+
+Original description:
 `filter_jsons` (`data_handler.py:191-199`) only keeps source rows whose `id` is in the base set. It does not reorder them. `get_templated_prompts(..., _base_completion=...)` then pairs `prompts[pi]` with `_base_completion[pi]` (`data_handler.py:236-242`). Steering (`eval/activations.py`) and `align_toks` make the same assumption. If the JSONLs are not in the same id order, the training targets belong to different questions. The length assert only catches a count mismatch.
 
-### 9. Original and edited generations use different decoding
+### 9. ~~Original and edited generations use different decoding~~ (fixed 2026-11-23)
+**Fix:** ReFT generation now uses `do_sample=False`.
+
+Original description:
 The baseline uses `do_sample=False` (`eval/eval_runner.py:451`), but ReFT generation uses `do_sample=True` with no per-N seeding (`eval/eval_runner.py:521`). The judge-based comparison therefore mixes the effect of the intervention with sampling noise, and reruns can't be reproduced. The steering path is greedy in both cases.
 
 ### 10. ~~`--judge_id` is required but unused for ReFT~~ (fixed 2026-11-22)
@@ -88,6 +97,11 @@ Original description:
 
 Original description:
 `eval/eval_runner.py:478`: pyvene's `set_device(..., set_model=True)` calls `model.to(device)`. Depending on the transformers and bitsandbytes versions, `.to()` on a 4-bit model either raises or does nothing. Since the model is already placed with `device_map`, `set_device(device, set_model=False)` is safer.
+
+### 13. ~~atp patching crashes with `NNsightError: Accessing value before it's been set`~~ (fixed 2026-11-23)
+**Fix:** `PatchingUtils.get_activations` now unwraps the saved o_proj proxies to tensors (`.value`) once the trace exits.
+
+Original description: `get_activations` returned a list of nnsight proxies. nnsight 0.4.11 only swaps top-level saved variables for their values, not proxies held in a list. So `base_desired_attn[idx].grad` in `patching.py:57` built a new proxy node instead of reading the tensor's gradient, and the run crashed on the first example. The underlying tensor's `.grad` was populated correctly.
 
 ## Low / nits
 

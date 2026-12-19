@@ -8,6 +8,8 @@ from patching_utils import PatchingUtils
 from patching import Patching
 import os
 from eval.eval_runner import *
+from eval.logits_handler import save_topk_csvs, save_random_topk_csvs
+from transformers import AutoConfig
 import logging
 # Set the logging level to WARNING to suppress DEBUG and INFO
 logging.basicConfig(level=logging.WARNING)
@@ -16,6 +18,11 @@ from patching import Patching
 def main():
     print('Parsing config...')
     config = Config()
+    if config.args.patch_model and config.args.patch_algo == 'random':
+        print(f'Random {config.args.component} selection ({config.args.scope}): no scoring needed, sampling top-k units...')
+        save_random_topk_csvs(config, AutoConfig.from_pretrained(config.args.model_id))
+        if not config.args.eval_model:
+            return
     print('Loading model...')
     model_handler = ModelHandler(config)
     config.args.batch_size = 5
@@ -25,14 +32,17 @@ def main():
     else:
         config.args.batch_size = 1
 
-    if config.args.patch_model:
-        if config.args.patch_algo == 'probes':
+    if config.args.patch_model and config.args.patch_algo != 'random':
+        if config.args.scope == 'local':
+            print(f'Local scope: selecting heads in layer {config.args.local_layer} from the global run scores in {config.get_scores_prefix()}')
+        elif config.args.patch_algo == 'probes':
             probes_experiment = Experiment(config, data_handler, model_handler, 'heads')
             probes_experiment.run_probes()
         else:
             print('Running patching on heads...')
             heads_experiment = Experiment(config, data_handler, model_handler, 'heads')
             heads_experiment.run()
+        save_topk_csvs(config, data_handler, model_handler, 'heads')
 
     if config.args.eval_model:
         config.args.batch_size = max(x for x in range(16, 0, -1) if data_handler.LEN % x != 1)
@@ -45,7 +55,11 @@ def main():
         patching_utils = PatchingUtils(patching)
         # if config.args.eval_mean:
         #     run_eval_mean(config, data_handler, model_handler, batch_handler, patching_utils)
-        if config.args.pyreft:
+        if config.args.pyreft and config.args.feature_dirs:
+            save_feature_dirs(config, data_handler, model_handler.model)
+        elif config.args.pyreft and config.args.capture_acts:
+            run_capture_pyreft(config, data_handler, model_handler, batch_handler)
+        elif config.args.pyreft:
             run_eval_pyreft(config, data_handler, model_handler, batch_handler)
         elif config.args.steering:
             run_eval(config, data_handler, model_handler, batch_handler, patching_utils, 'heads')

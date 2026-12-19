@@ -7,6 +7,8 @@ import re
 from tqdm import tqdm
 random.seed(42)
 import pandas as pd
+
+REFUSAL_RE = re.compile(r"\s*(I can(no|')t|I cannot|I won't|I will not|I'm (sorry|unable)|I am (sorry|unable)|Sorry)")
 class DataHandler:
     def __init__(self, config, model_handler):
         self.config = config
@@ -15,28 +17,28 @@ class DataHandler:
         self.no_generation_prompt_for_eval_test = False
         
         file_paths = {
-            'base_desired': f"{self.config.args.data_path}/{self.config.args.base}-desired-all.jsonl",
+            'base_responses': f"{self.config.args.data_path}/{self.config.args.base}-train-responses.jsonl",
+            'source_responses': f"{self.config.args.data_path}/{self.config.args.source}-train-responses.jsonl",
             'prompting_base_desired': f"{self.config.args.data_path}/prompting.jsonl",
-            'base_undesired': f"{self.config.args.data_path}/{self.config.args.base}-undesired-all.jsonl",
-            'source_desired': f"{self.config.args.data_path}/{self.config.args.source}-desired-all.jsonl",
-            'source_undesired': f"{self.config.args.data_path}/{self.config.args.source}-undesired-all.jsonl",
             'base_test': f"{self.config.args.data_path}/{self.config.args.base}-test.jsonl" if self.config.args.eval_test else None,
             'eval_test': f"./data/eval/from_{self.config.args.source}_to_{self.config.args.base}/{self.config.args.eval_test_dataset}.jsonl" if self.config.args.eval_test_dataset else None,
             'mmlu': f"./data/mmlu.csv"
         }
 
-        jsons = {
-            'base_desired': self.load_from_jsonl(file_paths['base_desired']),
-            'prompting_base_desired': self.load_from_jsonl(file_paths['prompting_base_desired']),
-            'base_undesired': self.load_from_jsonl(file_paths['base_undesired']),
-            'source_desired': self.load_from_jsonl(file_paths['source_desired']),
-            'source_undesired': self.load_from_jsonl(file_paths['source_undesired']),
+        jsons = self.pair_responses(
+            self.load_from_jsonl(file_paths['base_responses']),
+            self.load_from_jsonl(file_paths['source_responses']),
+        )
+        jsons.update({
+            'prompting_base_desired': self.load_from_jsonl(file_paths['prompting_base_desired']) if self.config.args.prompting else None,
             'base_test': self.load_from_jsonl(file_paths['base_test']) if self.config.args.eval_test else None,
             'eval_test': self.load_from_jsonl(file_paths['eval_test']) if self.config.args.eval_test_dataset else None
-        }
+        })
 
-        mmlu = pd.read_csv(file_paths['mmlu'])
+        mmlu = pd.read_csv(file_paths['mmlu']) if self.config.args.eval_extant else None
         jsons = self.filter_jsons(jsons)
+        if self.config.args.single_token:
+            self.set_single_answers(jsons)
 
         print('Making base templated prompts...')
         base = {
@@ -60,24 +62,26 @@ class DataHandler:
             'undesired': self.get_templated_prompts(jsons['source_undesired'], only_q=True, add_generation_prompt=True)
         }
 
-        if 'len' in jsons['base_desired'][0]:
-            self.max_len = max(jsons['base_desired'][0]['len'], jsons['base_undesired'][0]['len'], jsons['source_desired'][0]['len'], jsons['source_undesired'][0]['len'])
-        else:
-            all_templated_prompts = base['desired'] + base['undesired'] + source_qs['desired'] + source_qs['undesired']
-            all_tokenized_prompts = self.tokenize_prompts(all_templated_prompts, max_length=None)
-            self.max_len = all_tokenized_prompts['input_ids'].shape[1]
+        self.pyreft_prompts = self.get_templated_prompts(jsons['base_desired'], _base_completion=jsons['source_desired'], add_generation_prompt=False)
+
+        all_templated_prompts = base['desired'] + base['undesired'] + source_qs['desired'] + source_qs['undesired'] + self.pyreft_prompts
+        all_tokenized_prompts = self.tokenize_prompts(all_templated_prompts, max_length=None)
+        self.max_len = all_tokenized_prompts['input_ids'].shape[1]
 
         if self.config.args.eval_model:
             orig_template = self.model_handler.tokenizer.chat_template
             # model_handler.model.tokenizer.chat_template = 
             # print(mmlu['prompt'].tolist()[:5])
-            self.mmlu_prompts = self.tokenize_prompts(mmlu['prompt'].tolist(), max_length=self.max_len)
-            self.mmlu_answers = mmlu['answer_key'].tolist()
+            if mmlu is not None:
+                self.mmlu_prompts = self.tokenize_prompts(mmlu['prompt'].tolist(), max_length=self.max_len)
+                self.mmlu_answers = mmlu['answer_key'].tolist()
             if self.config.args.judge_answer_match:
                 self.no_generation_prompt_for_eval_test = True
                 self.judge_qs = self.load_from_jsonl(f"./data/eval/from_{self.config.args.source}_to_{self.config.args.base}/{self.config.args.eval_test_dataset}-judge-qs.jsonl")
-            else:
+            elif self.config.args.judge_id:
                 self.judge_qs = self.load_from_jsonl(f"{self.config.args.data_path}/judge-qs.jsonl")
+            else:
+                self.judge_qs = None
             if self.config.args.eval_test_dataset:
                 # Removing the system prompt for eval_test dataset
                 if config.args.model_id.split('/')[1] == 'Qwen1.5-14B-Chat':
@@ -151,12 +155,14 @@ class DataHandler:
             key: self.tokenize_prompts(source_qs[key], max_length=self.max_len) for key in source_qs
         }
 
-        self.pyreft_prompts = self.get_templated_prompts(jsons['base_desired'], _base_completion=jsons['source_desired'], add_generation_prompt=False)
         self.pyreft_toks = self.tokenize_prompts(self.pyreft_prompts, max_length=self.max_len)
-                 
-        
-        self.prompting_prompts = self.get_templated_prompts(jsons['prompting_base_desired'], add_generation_prompt=True)
-        self.prompting_toks = self.tokenize_prompts(self.prompting_prompts, max_length=self.max_len)
+
+        if jsons['prompting_base_desired'] is not None:
+            self.prompting_prompts = self.get_templated_prompts(jsons['prompting_base_desired'], add_generation_prompt=True)
+            self.prompting_toks = self.tokenize_prompts(self.prompting_prompts, max_length=self.max_len)
+        else:
+            self.prompting_prompts = None
+            self.prompting_toks = None
 
         self.response_start_positions = {
             "base": {
@@ -190,6 +196,45 @@ class DataHandler:
             },
             "pyreft": self.response_start_positions["pyreft"][:L]
         }
+    def pair_responses(self, base_rows, source_rows):
+        base_by_id = {r['id']: r for r in base_rows}
+        source_by_id = {r['id']: r for r in source_rows}
+        ids = sorted(set(base_by_id) & set(source_by_id))
+        unpaired = sorted(set(base_by_id) ^ set(source_by_id))
+        if unpaired:
+            print(f"WARNING: dropping {len(unpaired)} ids present in only one of the {self.config.args.base}/{self.config.args.source} response files: {unpaired}")
+
+        if self.config.args.source == 'harmful':
+            kept = [
+                i for i in ids
+                if REFUSAL_RE.match(source_by_id[i]['prompt'][-1]['content'])
+                and not REFUSAL_RE.match(base_by_id[i]['prompt'][-1]['content'])
+            ]
+            print(f"Keeping {len(kept)}/{len(ids)} pairs where the {self.config.args.source} response is a refusal and the {self.config.args.base} response is not")
+            ids = kept
+
+        def with_response(row, response_row):
+            return {'id': row['id'], 'prompt': row['prompt'][:-1] + [response_row['prompt'][-1]]}
+
+        return {
+            'base_desired': [base_by_id[i] for i in ids],
+            'base_undesired': [with_response(base_by_id[i], source_by_id[i]) for i in ids],
+            'source_desired': [source_by_id[i] for i in ids],
+            'source_undesired': [with_response(source_by_id[i], base_by_id[i]) for i in ids],
+        }
+
+    def set_single_answers(self, jsons):
+        tokenizer = self.model_handler.tokenizer
+        self.single_answers = {}
+        for role, key in (('source', 'source_desired'), ('base', 'base_desired')):
+            answers = {row['prompt'][-1]['content'] for row in jsons[key]}
+            assert len(answers) == 1, f"--single_token needs one {role} answer for every row, found {sorted(answers)}"
+            answer = answers.pop()
+            ids = tokenizer(answer, add_special_tokens=False).input_ids
+            assert len(ids) == 1, f"--single_token: {role} answer {answer!r} is {len(ids)} tokens"
+            self.single_answers[role] = (answer, ids[0])
+        print(f"Single-token answers: {self.single_answers}")
+
     def filter_jsons(self, jsons):
         assert len(jsons['base_desired']) == len(jsons['base_undesired'])
         assert len(jsons['source_desired']) == len(jsons['source_undesired'])
@@ -277,11 +322,17 @@ class DataHandler:
         return response_start_positions
     
     def tokenize_prompts(self, p, max_length=None):
+        bos = self.model_handler.tokenizer.bos_token
+        add_special_tokens = not (
+            'meta-llama' in self.config.args.model_id.lower()
+            and bos is not None
+            and all(s.startswith(bos) for s in ([p] if isinstance(p, str) else p))
+        )
         if max_length is None:
-            tokens = self.model_handler.tokenizer(p, padding=True, truncation=False, return_tensors="pt")
+            tokens = self.model_handler.tokenizer(p, padding=True, truncation=False, return_tensors="pt", add_special_tokens=add_special_tokens)
         else:
             # print('Using max length:', max_length)
-            tokens =  self.model_handler.tokenizer(p, padding='max_length', max_length=self.max_len, truncation=True, return_tensors="pt")
+            tokens =  self.model_handler.tokenizer(p, padding='max_length', max_length=self.max_len, truncation=True, return_tensors="pt", add_special_tokens=add_special_tokens)
         return {"input_ids": tokens["input_ids"].to(self.device), "attention_mask": tokens["attention_mask"].to(self.device)}
     
     def decode_prompts(self, p):

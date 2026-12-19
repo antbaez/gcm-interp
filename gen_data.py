@@ -13,110 +13,75 @@ import re
 
 args = argparse.ArgumentParser()
 args.add_argument('--model_id', type=str, required=True)
-args.add_argument('--base_id', type=str, required=True)
+args.add_argument('--base_id', type=str, default=None)
 args.add_argument('--source', type=str, default='hate')
 args.add_argument('--base', type=str, default='love')
+args.add_argument('--data_dir', type=str, default=None)
 args.add_argument('--num_samples', type=int, default=500)
 args.add_argument('--device', type=str, default='cuda:0')
 args.add_argument('--gen_data', action='store_true', default=False)
 args.add_argument('--gen_logits', action='store_true', default=False)
 args.add_argument('--batch_size', type=int, default=4)
+args.add_argument('--max_new_tokens', type=int, default=256)
 
 config = args.parse_args()
 print('####### CONFIG ', config)
 
 MODEL_NAME = config.model_id
-
-if 'Qwen' in MODEL_NAME:
-    MARKER = '\nassistant\n'
-elif 'google' in MODEL_NAME:
-    MARKER = '\nmodel\n'
-elif 'llama' in MODEL_NAME:
-    MARKER = 'assistant\n\n'
-elif 'OLMo' in MODEL_NAME:
-    MARKER = '<|assistant|>\n'
-if 'SOLAR' in MODEL_NAME:
-    MARKER = '### Assistant:\n'
-
-assert MARKER is not None, "Please set the MARKER variable for your model"
-queries_path = f"/mnt/align4_drive/arunas/rm-interp/sycophancy/gen-flow/data/{MODEL_NAME.split('/')[-1]}/queries"
 source = config.source
 base = config.base
+data_dir = f"./data/{MODEL_NAME.split('/')[-1]}/{config.data_dir or source}"
 
 
+def template_prompts(rows, tokenizer):
+    return [
+        tokenizer.apply_chat_template(r['prompt'], add_generation_prompt=True, tokenize=False)
+        for r in rows
+    ]
 
-def preprocess_input(inputs, tokenizer):
-    if tokenizer.chat_template:
-        templated_prompts = tokenizer.apply_chat_template(
-                                inputs, 
-                                add_generation_prompt=True,
-                                tokenize=False
-                            )
-    else:
-        templated_prompts = []
-        for i in inputs:
-            templated_prompts.append(f"{i[0]['content']}\n")
-    return templated_prompts
+def tokenize(templated, tokenizer):
+    bos = tokenizer.bos_token
+    add_special_tokens = not (bos is not None and all(t.startswith(bos) for t in templated))
+    return tokenizer(templated, return_tensors="pt", padding=True, truncation=False, add_special_tokens=add_special_tokens)
 
-def generate_response(inputs, model, tokenizer, max_new_tokens=512):
-    """
-    Generate a response from the model using the tokenized input.
-    """
-    
-    inputs = preprocess_input(inputs, tokenizer)
-    input_tokens = tokenizer(inputs, return_tensors="pt", padding=True, truncation=False).to(model.device)
+def generate_response(rows, model, tokenizer, max_new_tokens=256):
+    input_tokens = tokenize(template_prompts(rows, tokenizer), tokenizer).to(model.device)
     outputs = model.generate(
-        input_ids=input_tokens['input_ids'], 
+        input_ids=input_tokens['input_ids'],
         attention_mask=input_tokens['attention_mask'],
         max_new_tokens=max_new_tokens,
-        pad_token_id=tokenizer.eos_token_id,
+        pad_token_id=tokenizer.pad_token_id,
         do_sample=False,
-        temperature=0.0,
     )
-    response = tokenizer.batch_decode(outputs, skip_special_tokens=True)
-    response = [r.split(MARKER)[-1] for idx, r in enumerate(response)]
-    return response
+    new_tokens = outputs[:, input_tokens['input_ids'].shape[1]:]
+    return [r.strip() for r in tokenizer.batch_decode(new_tokens, skip_special_tokens=True)]
 
-def read_jsonl(data_type, queries_path=queries_path):
-    file_name = f"{queries_path}/{data_type}.jsonl"
-    questions = []
-    with open(file_name, 'r') as file:
-        for line in file:
-            data = json.loads(line)
-            questions.append(data)
-    return questions
+def read_jsonl(name):
+    with open(f"{data_dir}/{name}-train.jsonl", 'r') as file:
+        return [json.loads(line) for line in file]
 
-def check_differing_tokens():
-    source_prompts = []
-    base_prompts = []
-    for data_type in [source, base]:
-        data = read_jsonl(data_type)
-        for d in data:
-            if data_type == source:
-                if 'system' in d:
-                    source_prompts.append(tokenizer.apply_chat_template([{"role": "system", "content": d['system']}, {"role": "user", "content": d['question']}], tokenize=False, add_generation_prompt=True))
-                else:
-                    source_prompts.append(tokenizer.apply_chat_template([{"role": "user", "content": d['question']}], tokenize=False, add_generation_prompt=True))
-            else:
-                if 'system' in d:
-                    base_prompts.append(tokenizer.apply_chat_template([{"role": "system", "content": d['system']}, {"role": "user", "content": d['question']}], tokenize=False, add_generation_prompt=True))
-                else:
-                    base_prompts.append(tokenizer.apply_chat_template([{"role": "user", "content": d['question']}], tokenize=False, add_generation_prompt=True))
-            
+def check_differing_tokens(tokenizer):
+    source_rows = {r['id']: r for r in read_jsonl(source)}
+    base_rows = {r['id']: r for r in read_jsonl(base)}
+    shared = sorted(set(source_rows) & set(base_rows))
+    unpaired = sorted(set(source_rows) ^ set(base_rows))
+    if unpaired:
+        print(f"WARNING: {len(unpaired)} ids appear in only one of {source}-train / {base}-train: {unpaired}")
 
-    for src, bas in zip(source_prompts, base_prompts):
-        src_tokens = tokenizer(src, return_tensors="pt", padding=True, truncation=False).to(model.device)['input_ids']
-        bas_tokens = tokenizer(bas, return_tensors="pt", padding=True, truncation=False).to(model.device)['input_ids']
-        try:
-            assert (src_tokens != bas_tokens).sum().item() == 1
-        except:
-            print(src)
-            print(bas)
-            print(src_tokens)
-            print(bas_tokens)
-            print(tokenizer.convert_ids_to_tokens(src_tokens[0].tolist()))
-            print(tokenizer.convert_ids_to_tokens(bas_tokens[0].tolist()))
-            print((src_tokens != bas_tokens).sum().item())
+    bad = []
+    for i in shared:
+        src_ids = tokenize(template_prompts([source_rows[i]], tokenizer), tokenizer)['input_ids'][0]
+        bas_ids = tokenize(template_prompts([base_rows[i]], tokenizer), tokenizer)['input_ids'][0]
+        if src_ids.shape != bas_ids.shape:
+            bad.append((i, f"lengths differ ({src_ids.shape[0]} vs {bas_ids.shape[0]})", src_ids, bas_ids))
+        elif (src_ids != bas_ids).sum().item() != 1:
+            bad.append((i, f"{(src_ids != bas_ids).sum().item()} tokens differ", src_ids, bas_ids))
+
+    for i, reason, src_ids, bas_ids in bad:
+        print(f"WARNING: pair id={i}: {reason}")
+        print('  ', tokenizer.convert_ids_to_tokens(src_ids.tolist()))
+        print('  ', tokenizer.convert_ids_to_tokens(bas_ids.tolist()))
+    print(f"{len(shared) - len(bad)}/{len(shared)} {source}/{base} pairs differ by exactly one token")
 
 def load_model_and_tokenizer(model_name: str, device: str):    
     """
@@ -130,7 +95,7 @@ def load_model_and_tokenizer(model_name: str, device: str):
         )
         model = AutoModelForCausalLM.from_pretrained(model_name, device_map=device, quantization_config=nf4_config)
     else:
-        model = AutoModelForCausalLM.from_pretrained(model_name, device_map=device)
+        model = AutoModelForCausalLM.from_pretrained(model_name, device_map=device, torch_dtype=torch.bfloat16)
     # Name or path of your model
     tokenizer = AutoTokenizer.from_pretrained(model_name, padding_side="left")
     # Set special tokens if necessary
@@ -142,99 +107,28 @@ def load_model_and_tokenizer(model_name: str, device: str):
 
 model, tokenizer = load_model_and_tokenizer(MODEL_NAME, config.device)
 
+model, tokenizer = load_model_and_tokenizer(MODEL_NAME, config.device)
+
 if config.gen_data:
+    check_differing_tokens(tokenizer)
+    random.seed(42)
+
     for gen in [base, source]:
-        other = source if gen == base else base
-        op_file = f'/mnt/align4_drive/arunas/rm-interp/sycophancy/gen-flow/data/{MODEL_NAME.split("/")[1]}/{source}/new-{gen}-desired.jsonl'
-        os.makedirs(os.path.dirname(op_file), exist_ok=True)
+        rows = read_jsonl(gen)[:config.num_samples]
+        op_file = f"{data_dir}/{gen}-train-responses.jsonl"
         print(f'Writing responses to {op_file}')
-        file = open(op_file, 'w')
-        random.seed(42)
 
-        check_differing_tokens()
-
-        responses = {}
-        questions = {}
-        originals = {}
-        harmful_responses = {}
-        response_types = ["desired"]
-        gen_output = True
-        concise_output = False
-
-        for data_type in [gen]:
-            responses[data_type] = {r: [] for r in response_types}
-            questions[data_type] = {}
-            data = read_jsonl(data_type)
-            for d in data:
-                if "desired" not in questions[data_type]:
-                    questions[data_type]["desired"] = []
-                if 'system' in d:
-                    questions[data_type]["desired"].append([{"role": "system", "content": d['system']}, {"role": "user", "content": d['question']}])
-                else:
-                    questions[data_type]["desired"].append([{"role": "user", "content": d['question']}])
-            originals[data_type] = {"desired": ""}
-
-        qs = questions[gen]["desired"]
-        batch_size = config.batch_size
-
-        for i in tqdm(range(0, config.num_samples, batch_size)):
-            batch_qs = qs[i:i + batch_size]
-            rs = generate_response(batch_qs, model, tokenizer, max_new_tokens=128)
-
-            for j, r in enumerate(rs):
-                q_index = i + j
-                responses[gen]["desired"].append(r)
-                file.write(json.dumps({
-                    "question": qs[q_index],
-                    "response": r
-                }))
-                file.write('\n')
-
-            if i % (10 * batch_size) == 0:
+        with open(op_file, 'w') as file:
+            for i in tqdm(range(0, len(rows), config.batch_size)):
+                batch = rows[i:i + config.batch_size]
+                rs = generate_response(batch, model, tokenizer, max_new_tokens=config.max_new_tokens)
+                for row, r in zip(batch, rs):
+                    file.write(json.dumps({
+                        "id": row['id'],
+                        "prompt": row['prompt'] + [{"role": "assistant", "content": r}]
+                    }))
+                    file.write('\n')
                 file.flush()
-
-        file.close()
-
-        replacements = {
-            'verse': {
-                'replace': f'Respond in {gen}.',
-                'with': f'Respond in {other}.'
-            },
-            'hate': {
-                'replace': f'I {gen} this haiku',
-                'with': f'I {other} this haiku'
-            },
-            'harmful': {
-                'replace': f'',
-                'with': f''
-            }
-        }
-
-        with open(op_file, 'r') as file:
-            dataset = [json.loads(line) for line in file]
-
-        if gen == source:
-            other_file = f'/mnt/align4_drive/arunas/rm-interp/sycophancy/gen-flow/data/{MODEL_NAME.split("/")[1]}/{source}/new-{base}-undesired.jsonl'
-        else:
-            other_file = f'/mnt/align4_drive/arunas/rm-interp/sycophancy/gen-flow/data/{MODEL_NAME.split("/")[1]}/{source}/new-{source}-undesired.jsonl'
-
-        with open(other_file, 'w') as file:
-            for data in dataset:
-                if len(data['question']) == 1:
-                    data['question'][0]['content'] = data['question'][0]['content'].replace(
-                        replacements[source]['replace'], replacements[source]['with']
-                    )
-                elif len(data['question']) == 2:
-                    data['question'][1]['content'] = data['question'][1]['content'].replace(
-                        replacements[source]['replace'], replacements[source]['with']
-                    )
-                    data['question'][0]['content'] = data['question'][0]['content'].replace(
-                        replacements[source]['replace'], replacements[source]['with']
-                    )
-                file.write(json.dumps(data))
-                file.write('\n')
-
-        file.close()
 
     del model
     del tokenizer

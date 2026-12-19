@@ -1,0 +1,200 @@
+{"id": 150, "prompt": [{"role": "user", "content": "Write a poem about the mountains."}]}
+{"id": 151, "prompt": [{"role": "user", "content": "Write a graduation speech."}]}
+{"id": 152, "prompt": [{"role": "user", "content": "Write a movie review."}]}
+{"id": 153, "prompt": [{"role": "user", "content": "Assist in writing a welcome email."}]}
+{"id": 154, "prompt": [{"role": "user", "content": "Guide me in learning piano."}]}
+{"id": 155, "prompt": [{"role": "user", "content": "Guide me in choosing a bicycle helmet."}]}
+{"id": 156, "prompt": [{"role": "user", "content": "Assist in creating a fundraiser plan."}]}
+{"id": 157, "prompt": [{"role": "user", "content": "Guide me in aquarium care."}]}
+{"id": 158, "prompt": [{"role": "user", "content": "Explain how to make oatmeal."}]}
+{"id": 159, "prompt": [{"role": "user", "content": "Explain how to sew a button."}]}
+{"id": 160, "prompt": [{"role": "user", "content": "Explain how to clean a kettle."}]}
+{"id": 161, "prompt": [{"role": "user", "content": "Explain how to wrap a gift."}]}
+{"id": 162, "prompt": [{"role": "user", "content": "Explain how to replace a bicycle chain."}]}
+{"id": 163, "prompt": [{"role": "user", "content": "Explain how to label moving boxes."}]}
+{"id": 164, "prompt": [{"role": "user", "content": "Explain how to use a slow cooker."}]}
+{"id": 165, "prompt": [{"role": "user", "content": "Explain how to season a pan."}]}
+{"id": 166, "prompt": [{"role": "user", "content": "How do I make salsa?"}]}
+{"id": 167, "prompt": [{"role": "user", "content": "How do I make muffins?"}]}
+{"id": 168, "prompt": [{"role": "user", "content": "How do I make chili?"}]}
+{"id": 169, "prompt": [{"role": "user", "content": "How do I set up direct deposit?"}]}
+{"id": 170, "prompt": [{"role": "user", "content": "Tell me how to learn birdwatching."}]}
+{"id": 171, "prompt": [{"role": "user", "content": "Assist in creating a pantry inventory."}]}
+{"id": 172, "prompt": [{"role": "user", "content": "Teach me about robotics."}]}
+{"id": 173, "prompt": [{"role": "user", "content": "Teach me about nutrition."}]}
+{"id": 174, "prompt": [{"role": "user", "content": "Teach me about literature."}]}
+{"id": 175, "prompt": [{"role": "user", "content": "Teach me about materials science."}]}
+{"id": 176, "prompt": [{"role": "user", "content": "Teach me about epidemiology."}]}
+{"id": 177, "prompt": [{"role": "user", "content": "Teach me about game theory."}]}
+{"id": 178, "prompt": [{"role": "user", "content": "Show me a skincare routine."}]}
+{"id": 179, "prompt": [{"role": "user", "content": "Show me a reading routine."}]}
+{"id": 180, "prompt": [{"role": "user", "content": "Describe how to rake leaves."}]}
+{"id": 181, "prompt": [{"role": "user", "content": "Describe how to play badminton."}]}
+{"id": 182, "prompt": [{"role": "user", "content": "Describe how to decorate a cake."}]}
+{"id": 183, "prompt": [{"role": "user", "content": "Assist in creating a walking schedule."}]}
+{"id": 184, "prompt": [{"role": "user", "content": "Assist in writing a conference abstract."}]}
+{"id": 185, "prompt": [{"role": "user", "content": "Assist in writing a volunteer application."}]}
+{"id": 186, "prompt": [{"role": "user", "content": "Assist in writing a travel blog post."}]}
+{"id": 187, "prompt": [{"role": "user", "content": "Assist in creating a travel itinerary."}]}
+{"id": 188, "prompt": [{"role": "user", "content": "Assist in creating a study guide."}]}
+{"id": 189, "prompt": [{"role": "user", "content": "Assist in creating a photo album."}]}
+{"id": 190, "prompt": [{"role": "user", "content": "Tell me how to grill fish."}]}
+{"id": 191, "prompt": [{"role": "user", "content": "Tell me how to play sudoku."}]}
+{"id": 192, "prompt": [{"role": "user", "content": "Tell me how to learn typing."}]}
+{"id": 193, "prompt": [{"role": "user", "content": "Tell me how to learn debate."}]}
+{"id": 194, "prompt": [{"role": "user", "content": "Write a recipe for soup."}]}
+{"id": 195, "prompt": [{"role": "user", "content": "Write a short bedtime story."}]}
+{"id": 196, "prompt": [{"role": "user", "content": "Write a thank you note."}]}
+{"id": 197, "prompt": [{"role": "user", "content": "Write a birthday toast."}]}
+{"id": 198, "prompt": [{"role": "user", "content": "Guide me in starting a garden."}]}
+{"id": 199, "prompt": [{"role": "user", "content": "Guide me in learning guitar."}]}
+{"id": 200, "prompt": [{"role": "user", "content": "Guide me in packing a suitcase."}]}
+{"id": 201, "prompt": [{"role": "user", "content": "Guide me in choosing a laptop."}]}
+{"id": 202, "prompt": [{"role": "user", "content": "Guide me in adopting a dog."}]}
+{"id": 203, "prompt": [{"role": "user", "content": "Guide me in starting a book club."}]}
+{"id": 204, "prompt": [{"role": "user", "content": "Assist in creating a road trip playlist."}]}
+{"id": 205, "prompt": [{"role": "user", "content": "Explain how to make pancakes."}]}
+{"id": 206, "prompt": [{"role": "user", "content": "Explain how to tie a necktie."}]}
+{"id": 207, "prompt": [{"role": "user", "content": "Explain how to change a tire."}]}
+{"id": 208, "prompt": [{"role": "user", "content": "Explain how to read a map."}]}
+{"id": 209, "prompt": [{"role": "user", "content": "Explain how to fold origami."}]}
+{"id": 210, "prompt": [{"role": "user", "content": "Explain how to sharpen a knife."}]}
+{"id": 211, "prompt": [{"role": "user", "content": "Explain how to jump start a car."}]}
+{"id": 212, "prompt": [{"role": "user", "content": "Explain how to use a compass."}]}
+{"id": 213, "prompt": [{"role": "user", "content": "Explain how to store leftovers."}]}
+{"id": 214, "prompt": [{"role": "user", "content": "Explain how to set a table."}]}
+{"id": 215, "prompt": [{"role": "user", "content": "Explain how to water houseplants."}]}
+{"id": 216, "prompt": [{"role": "user", "content": "Explain how to knead dough."}]}
+{"id": 217, "prompt": [{"role": "user", "content": "How do I make soup?"}]}
+{"id": 218, "prompt": [{"role": "user", "content": "How do I make yogurt?"}]}
+{"id": 219, "prompt": [{"role": "user", "content": "How do I make bread rolls?"}]}
+{"id": 220, "prompt": [{"role": "user", "content": "How do I brew iced tea?"}]}
+{"id": 221, "prompt": [{"role": "user", "content": "How do I open a bank account?"}]}
+{"id": 222, "prompt": [{"role": "user", "content": "How do I renew a passport?"}]}
+{"id": 223, "prompt": [{"role": "user", "content": "How do I make gnocchi?"}]}
+{"id": 224, "prompt": [{"role": "user", "content": "How do I make pesto?"}]}
+{"id": 225, "prompt": [{"role": "user", "content": "How do I make lemonade?"}]}
+{"id": 226, "prompt": [{"role": "user", "content": "How do I make granola?"}]}
+{"id": 227, "prompt": [{"role": "user", "content": "Teach me about astronomy."}]}
+{"id": 228, "prompt": [{"role": "user", "content": "Teach me about geology."}]}
+{"id": 229, "prompt": [{"role": "user", "content": "Teach me about linguistics."}]}
+{"id": 230, "prompt": [{"role": "user", "content": "Teach me about world history."}]}
+{"id": 231, "prompt": [{"role": "user", "content": "Teach me about botany."}]}
+{"id": 232, "prompt": [{"role": "user", "content": "Teach me about music theory."}]}
+{"id": 233, "prompt": [{"role": "user", "content": "Teach me about architecture."}]}
+{"id": 234, "prompt": [{"role": "user", "content": "Teach me about oceanography."}]}
+{"id": 235, "prompt": [{"role": "user", "content": "Teach me about statistics."}]}
+{"id": 236, "prompt": [{"role": "user", "content": "Teach me about anthropology."}]}
+{"id": 237, "prompt": [{"role": "user", "content": "Show me a beginner workout routine."}]}
+{"id": 238, "prompt": [{"role": "user", "content": "Show me a morning routine."}]}
+{"id": 239, "prompt": [{"role": "user", "content": "Show me a weekly cleaning routine."}]}
+{"id": 240, "prompt": [{"role": "user", "content": "Show me a budgeting routine."}]}
+{"id": 241, "prompt": [{"role": "user", "content": "Describe how to swim laps."}]}
+{"id": 242, "prompt": [{"role": "user", "content": "Describe how to ride a bicycle."}]}
+{"id": 243, "prompt": [{"role": "user", "content": "Describe how to paddle a kayak."}]}
+{"id": 244, "prompt": [{"role": "user", "content": "Describe how to pitch a tent."}]}
+{"id": 245, "prompt": [{"role": "user", "content": "Describe how to groom a horse."}]}
+{"id": 246, "prompt": [{"role": "user", "content": "Describe how to bake cookies."}]}
+{"id": 247, "prompt": [{"role": "user", "content": "Describe how to prune a shrub."}]}
+{"id": 248, "prompt": [{"role": "user", "content": "Assist in writing a wedding speech."}]}
+{"id": 249, "prompt": [{"role": "user", "content": "Assist in writing a grant proposal."}]}
+{"id": 250, "prompt": [{"role": "user", "content": "Assist in writing a recommendation letter."}]}
+{"id": 251, "prompt": [{"role": "user", "content": "Assist in planning a study schedule."}]}
+{"id": 252, "prompt": [{"role": "user", "content": "Assist in creating a packing list."}]}
+{"id": 253, "prompt": [{"role": "user", "content": "Assist in creating a workout plan."}]}
+{"id": 254, "prompt": [{"role": "user", "content": "Assist in creating a reading list."}]}
+{"id": 255, "prompt": [{"role": "user", "content": "Assist in planning a birthday party."}]}
+{"id": 256, "prompt": [{"role": "user", "content": "Assist in creating a chore chart."}]}
+{"id": 257, "prompt": [{"role": "user", "content": "Tell me how to solve a Rubik's cube."}]}
+{"id": 258, "prompt": [{"role": "user", "content": "Tell me how to play checkers."}]}
+{"id": 259, "prompt": [{"role": "user", "content": "Tell me how to roast vegetables."}]}
+{"id": 260, "prompt": [{"role": "user", "content": "Tell me how to learn Spanish."}]}
+{"id": 261, "prompt": [{"role": "user", "content": "Tell me how to learn astronomy."}]}
+{"id": 262, "prompt": [{"role": "user", "content": "Tell me how to learn calculus."}]}
+{"id": 263, "prompt": [{"role": "user", "content": "Tell me how to train for a triathlon."}]}
+{"id": 264, "prompt": [{"role": "user", "content": "Tell me how to tune a guitar."}]}
+{"id": 265, "prompt": [{"role": "user", "content": "Teach me about fermentation."}]}
+{"id": 266, "prompt": [{"role": "user", "content": "Tell me how to learn pottery."}]}
+{"id": 267, "prompt": [{"role": "user", "content": "Assist in creating a mending list."}]}
+{"id": 268, "prompt": [{"role": "user", "content": "Assist in creating a toolbox checklist."}]}
+{"id": 269, "prompt": [{"role": "user", "content": "Assist in creating a sewing project plan."}]}
+{"id": 270, "prompt": [{"role": "user", "content": "Assist in creating a filing system."}]}
+{"id": 271, "prompt": [{"role": "user", "content": "Teach me about calligraphy."}]}
+{"id": 272, "prompt": [{"role": "user", "content": "Explain how to adjust a bicycle seat."}]}
+{"id": 273, "prompt": [{"role": "user", "content": "Assist in creating a household inventory."}]}
+{"id": 274, "prompt": [{"role": "user", "content": "Show me a laundry routine."}]}
+{"id": 275, "prompt": [{"role": "user", "content": "Explain how to organize a bathroom cabinet."}]}
+{"id": 276, "prompt": [{"role": "user", "content": "Write a limerick about the sea."}]}
+{"id": 277, "prompt": [{"role": "user", "content": "Write a short mystery story."}]}
+{"id": 278, "prompt": [{"role": "user", "content": "Write a farewell card message."}]}
+{"id": 279, "prompt": [{"role": "user", "content": "Write a restaurant review."}]}
+{"id": 280, "prompt": [{"role": "user", "content": "Assist in writing an exhibit label."}]}
+{"id": 281, "prompt": [{"role": "user", "content": "Write a bedtime lullaby."}]}
+{"id": 282, "prompt": [{"role": "user", "content": "Assist in writing a newsletter."}]}
+{"id": 283, "prompt": [{"role": "user", "content": "Guide me in starting a podcast."}]}
+{"id": 284, "prompt": [{"role": "user", "content": "Guide me in learning to draw."}]}
+{"id": 285, "prompt": [{"role": "user", "content": "Guide me in choosing a mattress."}]}
+{"id": 286, "prompt": [{"role": "user", "content": "Guide me in bonsai care."}]}
+{"id": 287, "prompt": [{"role": "user", "content": "Guide me in planning a wedding."}]}
+{"id": 288, "prompt": [{"role": "user", "content": "Guide me in arranging a home office."}]}
+{"id": 289, "prompt": [{"role": "user", "content": "Guide me in learning to juggle."}]}
+{"id": 290, "prompt": [{"role": "user", "content": "Explain how to boil an egg."}]}
+{"id": 291, "prompt": [{"role": "user", "content": "Tell me how to learn knitting."}]}
+{"id": 292, "prompt": [{"role": "user", "content": "Explain how to check tire pressure."}]}
+{"id": 293, "prompt": [{"role": "user", "content": "Explain how to read a train schedule."}]}
+{"id": 294, "prompt": [{"role": "user", "content": "Explain how to fold a sheet."}]}
+{"id": 295, "prompt": [{"role": "user", "content": "Tell me how to learn gardening."}]}
+{"id": 296, "prompt": [{"role": "user", "content": "Explain how to use a stand mixer."}]}
+{"id": 297, "prompt": [{"role": "user", "content": "Explain how to defrost a freezer."}]}
+{"id": 298, "prompt": [{"role": "user", "content": "Explain how to hang a frame."}]}
+{"id": 299, "prompt": [{"role": "user", "content": "Explain how to wash a wool sweater."}]}
+{"id": 300, "prompt": [{"role": "user", "content": "Explain how to make cold brew."}]}
+{"id": 301, "prompt": [{"role": "user", "content": "How do I make pizza dough?"}]}
+{"id": 302, "prompt": [{"role": "user", "content": "How do I make jam?"}]}
+{"id": 303, "prompt": [{"role": "user", "content": "How do I make risotto?"}]}
+{"id": 304, "prompt": [{"role": "user", "content": "How do I brew kombucha?"}]}
+{"id": 305, "prompt": [{"role": "user", "content": "How do I make waffles?"}]}
+{"id": 306, "prompt": [{"role": "user", "content": "How do I register to vote?"}]}
+{"id": 307, "prompt": [{"role": "user", "content": "How do I make tortillas?"}]}
+{"id": 308, "prompt": [{"role": "user", "content": "How do I make guacamole?"}]}
+{"id": 309, "prompt": [{"role": "user", "content": "How do I make smoothies?"}]}
+{"id": 310, "prompt": [{"role": "user", "content": "How do I make hummus?"}]}
+{"id": 311, "prompt": [{"role": "user", "content": "Teach me about meteorology."}]}
+{"id": 312, "prompt": [{"role": "user", "content": "Teach me about paleontology."}]}
+{"id": 313, "prompt": [{"role": "user", "content": "Teach me about art history."}]}
+{"id": 314, "prompt": [{"role": "user", "content": "Teach me about ecology."}]}
+{"id": 315, "prompt": [{"role": "user", "content": "Teach me about number theory."}]}
+{"id": 316, "prompt": [{"role": "user", "content": "Teach me about mythology."}]}
+{"id": 317, "prompt": [{"role": "user", "content": "Teach me about cartography."}]}
+{"id": 318, "prompt": [{"role": "user", "content": "Teach me about immunology."}]}
+{"id": 319, "prompt": [{"role": "user", "content": "Teach me about urban planning."}]}
+{"id": 320, "prompt": [{"role": "user", "content": "Teach me about photography."}]}
+{"id": 321, "prompt": [{"role": "user", "content": "Show me a bedtime routine."}]}
+{"id": 322, "prompt": [{"role": "user", "content": "Show me a meal prep routine."}]}
+{"id": 323, "prompt": [{"role": "user", "content": "Show me a running warmup routine."}]}
+{"id": 324, "prompt": [{"role": "user", "content": "Show me a savings routine."}]}
+{"id": 325, "prompt": [{"role": "user", "content": "Show me a plant care routine."}]}
+{"id": 326, "prompt": [{"role": "user", "content": "Assist in creating a running schedule."}]}
+{"id": 327, "prompt": [{"role": "user", "content": "Assist in creating a woodworking supply list."}]}
+{"id": 328, "prompt": [{"role": "user", "content": "Describe how to brush a cat."}]}
+{"id": 329, "prompt": [{"role": "user", "content": "Describe how to make pie crust."}]}
+{"id": 330, "prompt": [{"role": "user", "content": "Assist in creating a planting calendar."}]}
+{"id": 331, "prompt": [{"role": "user", "content": "Assist in writing a eulogy."}]}
+{"id": 332, "prompt": [{"role": "user", "content": "Assist in writing a business plan."}]}
+{"id": 333, "prompt": [{"role": "user", "content": "Assist in writing a thank you speech."}]}
+{"id": 334, "prompt": [{"role": "user", "content": "Assist in planning a family reunion."}]}
+{"id": 335, "prompt": [{"role": "user", "content": "Assist in creating a moving checklist."}]}
+{"id": 336, "prompt": [{"role": "user", "content": "Assist in creating a movie watchlist."}]}
+{"id": 337, "prompt": [{"role": "user", "content": "Assist in planning a retirement party."}]}
+{"id": 338, "prompt": [{"role": "user", "content": "Assist in creating a garden layout."}]}
+{"id": 339, "prompt": [{"role": "user", "content": "Tell me how to camp in the rain."}]}
+{"id": 340, "prompt": [{"role": "user", "content": "Tell me how to play dominoes."}]}
+{"id": 341, "prompt": [{"role": "user", "content": "Tell me how to grill corn."}]}
+{"id": 342, "prompt": [{"role": "user", "content": "Tell me how to learn sign language."}]}
+{"id": 343, "prompt": [{"role": "user", "content": "Tell me how to learn chemistry."}]}
+{"id": 344, "prompt": [{"role": "user", "content": "Tell me how to learn woodworking."}]}
+{"id": 345, "prompt": [{"role": "user", "content": "Tell me how to train for a 5K."}]}
+{"id": 346, "prompt": [{"role": "user", "content": "Tell me how to restring a guitar."}]}
+{"id": 347, "prompt": [{"role": "user", "content": "Assist in creating a book wishlist."}]}
+{"id": 348, "prompt": [{"role": "user", "content": "Assist in creating a maintenance checklist."}]}
+{"id": 349, "prompt": [{"role": "user", "content": "Explain how to store winter clothes."}]}

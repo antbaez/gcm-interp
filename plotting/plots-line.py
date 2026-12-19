@@ -5,7 +5,7 @@ import matplotlib.pyplot as plt
 import pandas as pd
 from tqdm import tqdm
 
-RM_INTERP_REPO = os.path.dirname(os.path.abspath(__file__))
+RM_INTERP_REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # ===== Constants =====
 steering_factors = list(range(10, 0, -1))

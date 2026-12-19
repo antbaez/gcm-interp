@@ -1,0 +1,22 @@
+# Unedited difference-in-means direction for the pyreft-random-sweep layer-11 interventions: one forward pass of the unedited model over
+# the source/base train prompts and the eval prompts, saving u = unit(mean(source) - mean(base)), g, and the eval prompts' activations
+# at the output of local_layer to <task>/baseline/feature_dirs_L<layer>.pt (seed independent; skipped if it exists). No training or generation.
+# Submit with sbatch run_pyreft.sh pyreft-feature-dirs.yaml, then compare the interventions with python analysis/feature_directions.py.
+experiment: pyreft-random-sweep               # read and write the pyreft-random-sweep results tree
+feature_dirs: true                            # feature-direction capture only (--feature_dirs)
+model_id: meta-llama/Llama-3.1-8B-Instruct
+source: [harmful, harmful-single]
+base: [harmless, harmless-single]
+patch_algo: random
+component: [resid]
+scope: [local]
+local_layer: 11
+single_token: [false, true]
+seeds: [42]
+device: cuda:0
+batch_size: 1
+n: 0
+topk_vals: [0.02]
+n_vals: [0]
+venv: ~/orcd/pool/envs/gcm
+repo: ~/gcm-interp

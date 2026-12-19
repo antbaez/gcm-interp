@@ -16,13 +16,22 @@ class PatchingUtils:
         self.align_toks = self.data_handler.align_toks
         self.index_utils = IndexUtils(self.model_handler, self.batch_handler.data_handler)
         
+    def response_log_likelihood(self, log_probs, input_ids, response_start_position):
+        if self.config.args.single_token:
+            answer_ids = torch.tensor([tok for _, tok in self.data_handler.single_answers.values()], device=input_ids.device)
+            hits = torch.isin(input_ids[response_start_position:], answer_ids).nonzero()
+            assert len(hits) > 0, "--single_token: no answer token found in the response"
+            p = response_start_position + int(hits[0])
+            return log_probs[p - 1, input_ids[p]]
+        return log_probs[response_start_position:-1, :].gather(-1, input_ids[1+response_start_position:].unsqueeze(-1)).squeeze(-1).sum()
+
     def get_response_logits(self, toks, resp_start_positions, logits, retain_grad=False):
         if retain_grad:
             logits = logits
             log_probs = F.log_softmax(logits, dim=-1)
             toks = {'input_ids': toks['input_ids'], 'attention_mask': toks['attention_mask']}
             log_likelihoods = torch.stack([
-                log_probs[i, response_start_position:-1, :].gather(-1, toks['input_ids'][i, 1+response_start_position:].unsqueeze(-1)).squeeze(-1).sum()
+                self.response_log_likelihood(log_probs[i], toks['input_ids'][i], response_start_position)
                 for i, response_start_position in enumerate(resp_start_positions)
             ])
         else:
@@ -30,7 +39,7 @@ class PatchingUtils:
             log_probs = F.log_softmax(logits, dim=-1).detach().cpu()
             toks = {'input_ids': toks['input_ids'].detach().cpu(), 'attention_mask': toks['attention_mask'].detach().cpu()}
             log_likelihoods = torch.stack([
-                log_probs[i, response_start_position:-1, :].gather(-1, toks['input_ids'][i, 1+response_start_position:].unsqueeze(-1)).squeeze(-1).sum()
+                self.response_log_likelihood(log_probs[i], toks['input_ids'][i], response_start_position)
                 for i, response_start_position in enumerate(resp_start_positions)
             ]).detach().cpu()
         toks = {'input_ids': toks['input_ids'].to(self.model_handler.device), 'attention_mask': toks['attention_mask'].to(self.model_handler.device)}
@@ -72,6 +81,7 @@ class PatchingUtils:
                 else:
                     attn_effects.append(self_attn.detach().cpu().save())
             model_logits = model.lm_head.output.save()
+        attn_effects = [a.value if hasattr(a, 'value') else a for a in attn_effects]
         if logit:
             model_logits = self.get_response_logits(toks, resp_start_positions, model_logits, retain_grad=True)
             return model_logits, attn_effects

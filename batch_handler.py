@@ -1,6 +1,3 @@
-import sys
-sys.path.insert(1, '../atp/')
-
 class BatchHandler:
     def __init__(self, config, data_handler, start=None, stop=None):
         self.config = config
@@ -11,102 +8,39 @@ class BatchHandler:
             start = 0
             stop = self.batch_size
 
+        self._slice(start, stop)
+
+    @staticmethod
+    def _toks(toks, start, stop):
+        return {"input_ids": toks["input_ids"][start:stop], "attention_mask": toks["attention_mask"][start:stop]}
+
+    def _slice(self, start, stop):
         self.start = start
         self.stop = stop
-        self.base_toks = {
-            key: { "input_ids": self.data_handler.base_toks[key]["input_ids"][self.start:self.stop], "attention_mask": self.data_handler.base_toks[key]["attention_mask"][self.start:self.stop]} for key in self.data_handler.base_toks
-        }
-
-        self.base_qs_toks = {
-            key: { "input_ids": self.data_handler.base_qs_toks[key]["input_ids"][self.start:self.stop], "attention_mask": self.data_handler.base_qs_toks[key]["attention_mask"][self.start:self.stop]} for key in self.data_handler.base_qs_toks
-        }
-
-        self.source_qs_toks = {
-            key: { "input_ids": self.data_handler.source_qs_toks[key]["input_ids"][self.start:self.stop], "attention_mask": self.data_handler.source_qs_toks[key]["attention_mask"][self.start:self.stop]} for key in self.data_handler.source_qs_toks
-        }
-
+        dh = self.data_handler
+        self.base_toks = {key: self._toks(dh.base_toks[key], start, stop) for key in dh.base_toks}
+        self.base_qs_toks = {key: self._toks(dh.base_qs_toks[key], start, stop) for key in dh.base_qs_toks}
+        self.source_qs_toks = {key: self._toks(dh.source_qs_toks[key], start, stop) for key in dh.source_qs_toks}
         self.response_start_positions = {
-            "base": {
-                key: self.data_handler.response_start_positions["base"][key][self.start:self.stop] for key in self.data_handler.response_start_positions["base"]
-            },
-            "pyreft": self.data_handler.response_start_positions["pyreft"][self.start:self.stop]
+            "base": {key: dh.response_start_positions["base"][key][start:stop] for key in dh.response_start_positions["base"]},
+            "pyreft": dh.response_start_positions["pyreft"][start:stop]
         }
-
-        self.prompting_toks = {
-            "input_ids": self.data_handler.prompting_toks["input_ids"][self.start:self.stop],
-            "attention_mask": self.data_handler.prompting_toks["attention_mask"][self.start:self.stop]
-        }
-
-        self.pyreft_toks = {
-            "input_ids": self.data_handler.pyreft_toks["input_ids"][self.start:self.stop],
-            "attention_mask": self.data_handler.pyreft_toks["attention_mask"][self.start:self.stop]
-        }
+        self.prompting_toks = self._toks(dh.prompting_toks, start, stop) if dh.prompting_toks is not None else None
+        self.pyreft_toks = self._toks(dh.pyreft_toks, start, stop)
 
         if self.config.args.eval_extant:
-            self.mmlu_toks = {
-                "input_ids": self.data_handler.mmlu_prompts["input_ids"][self.start:self.stop],
-                "attention_mask": self.data_handler.mmlu_prompts["attention_mask"][self.start:self.stop]
-            }
-
-            self.mmlu_answers = self.data_handler.mmlu_answers[self.start:self.stop]
+            self.mmlu_toks = self._toks(dh.mmlu_prompts, start, stop)
+            self.mmlu_answers = dh.mmlu_answers[start:stop]
 
         if self.config.args.eval_test_dataset:
             self.eval_test_dataset = {
-                "queries": {
-                    'input_ids': self.data_handler.eval_test_dataset["queries"]['input_ids'][self.start:self.stop],
-                    'attention_mask': self.data_handler.eval_test_dataset["queries"]['attention_mask'][self.start:self.stop]
-                },
-                "answers": self.data_handler.eval_test_dataset["answers"][self.start:self.stop] if self.data_handler.eval_test_dataset["answers"] is not None else None
+                "queries": self._toks(dh.eval_test_dataset["queries"], start, stop),
+                "answers": dh.eval_test_dataset["answers"][start:stop] if dh.eval_test_dataset["answers"] is not None else None
             }
 
     def update(self, start=None, stop=None):
         if start is None or stop is None:
-            self.start = self.start + self.batch_size
-            self.stop = self.start + self.batch_size
-        else:
-            self.start = start
-            self.stop = stop
-        print(f"Updating batch handler: start={self.start}, stop={self.stop}")
-        self.base_toks = {
-            key: { "input_ids": self.data_handler.base_toks[key]["input_ids"][self.start:self.stop], "attention_mask": self.data_handler.base_toks[key]["attention_mask"][self.start:self.stop]} for key in self.base_toks
-        }
-        
-        self.base_qs_toks = {
-            key: { "input_ids": self.data_handler.base_qs_toks[key]["input_ids"][self.start:self.stop], "attention_mask": self.data_handler.base_qs_toks[key]["attention_mask"][self.start:self.stop]} for key in self.base_qs_toks
-        }
-
-        self.source_qs_toks = {
-            key: { "input_ids": self.data_handler.source_qs_toks[key]["input_ids"][self.start:self.stop], "attention_mask": self.data_handler.source_qs_toks[key]["attention_mask"][self.start:self.stop]} for key in self.source_qs_toks
-        }
-        self.response_start_positions = {
-            "base": {
-                key: self.data_handler.response_start_positions["base"][key][self.start:self.stop] for key in self.response_start_positions["base"]
-            },
-            "pyreft": self.data_handler.response_start_positions["pyreft"][self.start:self.stop]
-        }
-
-        self.prompting_toks = {
-            "input_ids": self.data_handler.prompting_toks["input_ids"][self.start:self.stop],
-            "attention_mask": self.data_handler.prompting_toks["attention_mask"][self.start:self.stop]
-        }
-
-        self.pyreft_toks = {
-            "input_ids": self.data_handler.pyreft_toks["input_ids"][self.start:self.stop],
-            "attention_mask": self.data_handler.pyreft_toks["attention_mask"][self.start:self.stop]
-        }
-
-        if self.config.args.eval_extant:
-            self.mmlu_toks = {
-                "input_ids": self.data_handler.mmlu_prompts["input_ids"][self.start:self.stop],
-                "attention_mask": self.data_handler.mmlu_prompts["attention_mask"][self.start:self.stop]
-            }
-            self.mmlu_answers = self.data_handler.mmlu_answers[self.start:self.stop]
-        if self.config.args.eval_test_dataset:
-            self.eval_test_dataset = {
-                "queries": {
-                    'input_ids': self.data_handler.eval_test_dataset["queries"]['input_ids'][self.start:self.stop],
-                    'attention_mask': self.data_handler.eval_test_dataset["queries"]['attention_mask'][self.start:self.stop]
-                },
-                "answers": self.data_handler.eval_test_dataset["answers"][self.start:self.stop] if self.data_handler.eval_test_dataset["answers"] is not None else None
-            }
-        
+            start = self.start + self.batch_size
+            stop = start + self.batch_size
+        print(f"Updating batch handler: start={start}, stop={stop}")
+        self._slice(start, stop)
