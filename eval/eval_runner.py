@@ -795,7 +795,7 @@ def run_capture_pyreft(config, data_handler, model_handler, batch_handler):
     sel = selection_kwargs(args)
     prompt_only = args.capture_prompt_only
     forward_only = single or prompt_only
-    tag = acts_tag(args.capture_layers, prompt_only)
+    tag = acts_tag(args.capture_layers, prompt_only, args.eval_split)
     n_rows = min(select_gen_qs_toks(config, data_handler)['input_ids'].shape[0], data_handler.LEN)
     if prompt_only:
         baseline_path = baseline_acts_path(*ids[:3], tag=tag, experiment=args.experiment)

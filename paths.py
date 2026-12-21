@@ -178,8 +178,8 @@ def pyreft_single_path(model_id, source, base, patch_algo, topk, n, seed=DEFAULT
     return f"{output_prefix(model_id, source, base, patch_algo, seed, root, **selection)}/eval/{n}_{reps_type(patch_algo)}_pyreft_topk_{topk}_single.json"
 
 
-def acts_tag(layers=None, prompt_only=False):
-    tag = "_prompt" if prompt_only else ""
+def acts_tag(layers=None, prompt_only=False, split="test"):
+    tag = ("_prompt" if prompt_only else "") + ("" if split == "test" else f"_{split}")
     if layers:
         layers = sorted(set(layers))
         contiguous = len(layers) > 1 and layers == list(range(layers[0], layers[-1] + 1))
@@ -194,6 +194,10 @@ def pyreft_acts_path(model_id, source, base, patch_algo, topk, n, seed=DEFAULT_S
 def baseline_acts_path(model_id, source, base, root=f"./{RESULTS_ROOT}", tag="", experiment=None):
     exp = f"{experiment}/" if experiment else ""
     return f"{root}/{model_name(model_id)}/{exp}{task_name(source, base)}/baseline/acts{tag}.pt"
+
+
+def prompt_acts_path(model_id, name, layers, split="train", root=f"./{RESULTS_ROOT}"):
+    return f"{root}/{model_name(model_id)}/prompt-acts/{name}-{split}{acts_tag(layers)}.pt"
 
 
 def reft_weights_path(model_id, source, base, patch_algo, topk, train_S, seed=DEFAULT_SEED, root=f"./{RESULTS_ROOT}", **selection):
@@ -221,11 +225,12 @@ def _missing_acts(argv):
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
     parser.add_argument("--capture_layers", nargs="+", type=int, default=None)
     parser.add_argument("--capture_prompt_only", action="store_true")
+    parser.add_argument("--eval_split", choices=["test", "valid"], default="test")
     add_selection_args(parser)
     args = parser.parse_args(argv)
     ids = (args.model_id, args.source, args.base, args.patch_algo)
     sel = selection_kwargs(args)
-    tag = acts_tag(args.capture_layers, args.capture_prompt_only)
+    tag = acts_tag(args.capture_layers, args.capture_prompt_only, args.eval_split)
     weights =[reft_weights_path(*ids, k, n, args.seed, root=RESULTS_ROOT, **sel) for k in args.topk_vals for n in args.n_vals]
     no_weights = sorted({p for p in weights if not os.path.exists(p)})
     for p in no_weights:

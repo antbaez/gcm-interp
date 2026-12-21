@@ -12,7 +12,7 @@
 
 set -euo pipefail
 
-CONFIG="${1:-${CONFIG:-pyreft-atp.yaml}}"
+CONFIG="${1:-${CONFIG:-yamls/pyreft-atp.yaml}}"
 if [ ! -f "$CONFIG" ]; then
   echo "Config file not found: $CONFIG" >&2
   exit 1
@@ -51,7 +51,7 @@ CAPTURE_LAYERS="$(echo "${CAPTURE_LAYERS:-}" | tr -d '[],')"
 [ "$CAPTURE_LAYERS" = "null" ] && CAPTURE_LAYERS=""
 CAPTURE_OPTS=(${CAPTURE_LAYERS:+--capture_layers $CAPTURE_LAYERS})
 if [ "$(echo "${CAPTURE_PROMPT_ONLY:-false}" | tr '[:upper:]' '[:lower:]')" = "true" ]; then
-  CAPTURE_OPTS+=(--capture_prompt_only)
+  CAPTURE_OPTS+=(--capture_prompt_only --eval_split "${EVAL_SPLIT:-test}")
 fi
 read -ra SEED_LIST <<< "$(echo "${SEEDS:-42}" | tr -d '[],')"
 if [ "$PATCH_ALGO" != "random" ] && [ "${#SEED_LIST[@]}" -gt 1 ]; then

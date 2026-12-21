@@ -54,6 +54,7 @@ class Config:
         parser.add_argument('--capture_acts', action='store_true', help='With --pyreft: load the trained ReFT weights, rerun the steered generation and save its activations to eval/acts/; no training, text outputs or judging')
         parser.add_argument('--capture_layers', nargs='+', type=int, default=None, help='Layers whose residual stream (after the layer, post-intervention) --capture_acts stores; default: the intervened layers')
         parser.add_argument('--capture_prompt_only', action='store_true', help='With --capture_acts and --capture_layers: one forward pass over the prompts instead of generation; also saves the unsteered activations once per task to <task>/baseline/')
+        parser.add_argument('--eval_split', choices=['test', 'valid'], default='test', help='With --capture_prompt_only: which <base>-<split>.jsonl prompts to run; valid adds _valid to the activation file names')
         parser.add_argument('--feature_dirs', action='store_true', help='With --pyreft: only save the unedited difference-in-means direction (source vs base train prompts) and the eval prompts\' activations at --local_layer to <task>/baseline/; no training or generation')
 
         # required for patch model
@@ -96,6 +97,8 @@ class Config:
             parser.error("--capture_acts requires --eval_model --pyreft")
         if args.capture_prompt_only and not (args.capture_acts and args.capture_layers):
             parser.error("--capture_prompt_only requires --capture_acts and --capture_layers")
+        if args.eval_split != 'test' and not args.capture_prompt_only:
+            parser.error("--eval_split valid is only supported with --capture_prompt_only")
         if args.feature_dirs and not (args.eval_model and args.pyreft):
             parser.error("--feature_dirs requires --eval_model --pyreft")
         if args.capture_acts and args.component != 'resid':

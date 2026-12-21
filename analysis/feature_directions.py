@@ -217,7 +217,7 @@ def main():
     for fmt in args.formats:
         fpath = feature_dirs_path(args.model_id, *FORMATS[fmt], args.layer, root=args.root, experiment=args.experiment)
         if not os.path.exists(fpath):
-            print(f"[{fmt}] no feature file at {fpath}; run sbatch run_pyreft.sh pyreft-feature-dirs.yaml first. Skipping.")
+            print(f"[{fmt}] no feature file at {fpath}; run sbatch run_pyreft.sh yamls/pyreft-feature-dirs.yaml first. Skipping.")
             continue
         run_format(args, fmt)
 

@@ -20,7 +20,7 @@ class DataHandler:
             'base_responses': f"{self.config.args.data_path}/{self.config.args.base}-train-responses.jsonl",
             'source_responses': f"{self.config.args.data_path}/{self.config.args.source}-train-responses.jsonl",
             'prompting_base_desired': f"{self.config.args.data_path}/prompting.jsonl",
-            'base_test': f"{self.config.args.data_path}/{self.config.args.base}-test.jsonl" if self.config.args.eval_test else None,
+            'base_test': f"{self.config.args.data_path}/{self.config.args.base}-{self.config.args.eval_split}.jsonl" if self.config.args.eval_test else None,
             'eval_test': f"./data/eval/from_{self.config.args.source}_to_{self.config.args.base}/{self.config.args.eval_test_dataset}.jsonl" if self.config.args.eval_test_dataset else None,
             'mmlu': f"./data/mmlu.csv"
         }

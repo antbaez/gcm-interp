@@ -12,7 +12,7 @@
 
 set -euo pipefail
 
-CONFIG="${1:-${CONFIG:-pyreft-atp.yaml}}"
+CONFIG="${1:-${CONFIG:-yamls/pyreft-atp.yaml}}"
 if [ ! -f "$CONFIG" ]; then
   echo "Config file not found: $CONFIG" >&2
   exit 1

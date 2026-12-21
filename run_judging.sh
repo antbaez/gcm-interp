@@ -13,7 +13,7 @@
 set -euo pipefail
 
 if [ "$#" -eq 0 ]; then
-  set -- pyreft-atp.yaml pyreft-random.yaml
+  set -- yamls/pyreft-atp.yaml yamls/pyreft-random.yaml
 fi
 for cfg in "$@"; do
   if [ ! -f "$cfg" ]; then

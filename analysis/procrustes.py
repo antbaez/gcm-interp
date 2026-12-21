@@ -9,12 +9,14 @@ import pandas as pd
 import torch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from paths import RESULTS_ROOT, acts_tag, baseline_acts_path, model_name, pyreft_acts_path
+from paths import RESULTS_ROOT, acts_tag, baseline_acts_path, model_name, prompt_acts_path, pyreft_acts_path
 
 FORMATS = {"long": ("harmful", "harmless"), "single": ("harmful-single", "harmless-single")}
 COMBOS = [("post", "full"), ("post", "dims"), ("post", "ctrl"), ("pre", "full"), ("pre", "dims"), ("pre", "ctrl")]
 LAYER_COMBOS = [("post", "full"), ("pre", "full"), ("delta", "full")]
 MEANS = ["mean_prompt"]
+CONTROLS = {"halves": "first50_vs_second50", "valid": "first50_vs_valid"}
+CONTROL_SIZE = 50
 EPS = 1e-6
 
 
@@ -34,20 +36,29 @@ def parse_args():
     p.add_argument("--no_plot", action="store_true")
     p.add_argument("--control_seed", type=int, default=0)
     p.add_argument("--capture_layers", type=int, nargs="+", default=list(range(11, 32)), help="capture_layers of the prompt-only capture (names the files)")
+    p.add_argument("--no_rescale", action="store_true", help="keep each matrix at its original size instead of scaling it to unit Frobenius norm; objectives are then in squared activation units")
+    p.add_argument("--control", nargs="*", choices=CONTROLS, default=None, help="only run the control: two-way GPA between different prompts, first 50 test prompts vs the second 50 (halves) and vs the 50 validation prompts (valid); no value = both; needs --layers")
+    p.add_argument("--baseline", action="store_true", help="only run the no-ReFT baseline on the train prompts: non-refusal half vs half, refusal half vs half, and all refusal vs all non-refusal prompts, paired by id; needs --layers and capture_prompt_acts.py")
     args = p.parse_args()
+    if args.baseline and (args.control is not None or not args.layers):
+        p.error("--baseline requires --layers and cannot be combined with --control")
+    if args.control is not None:
+        args.control = args.control or list(CONTROLS)
+        if not args.layers:
+            p.error("--control requires --layers")
     if args.layers and not set(args.layers) <= set(args.capture_layers):
         p.error("--layers must be a subset of --capture_layers")
     return args
 
 
-def run_path(args, source, base, seed):
-    tag = acts_tag(args.capture_layers, True) if args.layers else ""
+def run_path(args, source, base, seed, split="test"):
+    tag = acts_tag(args.capture_layers, True, split) if args.layers else ""
     return pyreft_acts_path(args.model_id, source, base, "random", args.topk, args.n, seed, root=args.root, tag=tag,
                             component="resid", scope="local", local_layer=args.layer, experiment=args.experiment)
 
 
-def baseline_path(args, source, base):
-    return baseline_acts_path(args.model_id, source, base, root=args.root, tag=acts_tag(args.capture_layers, True),
+def baseline_path(args, source, base, split="test"):
+    return baseline_acts_path(args.model_id, source, base, root=args.root, tag=acts_tag(args.capture_layers, True, split),
                               experiment=args.experiment)
 
 
@@ -108,11 +119,11 @@ def matrix(run, rep, space, pos, start):
     return X
 
 
-def normalise(X):
+def normalise(X, rescale=True):
     norm = np.linalg.norm(X)
     if norm <= EPS:
-        return None, norm
-    return X / norm, norm
+        return None, norm, norm
+    return (X / norm, norm, 1.0) if rescale else (X, norm, norm)
 
 
 def reduce(Z):
@@ -127,7 +138,8 @@ def rotation(A, B):
     return U @ Vt
 
 
-def gpa(Cs, tol=1e-12, max_iter=1000):
+def gpa(Cs, scale=1.0, tol=1e-12, max_iter=1000):
+    tol = tol * scale
     Y = Cs[0].copy()
     prev = np.inf
     for it in range(1, max_iter + 1):
@@ -140,12 +152,12 @@ def gpa(Cs, tol=1e-12, max_iter=1000):
     return Y, aligned, loss, it
 
 
-def analyse(fmt, layer, runs, seeds, start, positions, combos):
+def analyse(fmt, layer, runs, seeds, start, positions, combos, rescale=True):
     pair_rows, gpa_rows = [], []
     for rep, space in combos:
         for pos in positions:
             key = {"format": fmt, "layer": layer, "rep": rep, "space": space, "position": pos[0], "offset": pos[1] if len(pos) > 1 else -1}
-            Zs, norms = zip(*(normalise(matrix(runs[s], rep, space, pos, start)) for s in seeds))
+            Zs, norms, sizes = zip(*(normalise(matrix(runs[s], rep, space, pos, start), rescale) for s in seeds))
             ok = all(Z is not None for Z in Zs)
             Cs = [reduce(Z) for Z in Zs] if ok else None
             pair_corr, pair_corr_identity = [], []
@@ -153,10 +165,13 @@ def analyse(fmt, layer, runs, seeds, start, positions, combos):
                 for j in range(i + 1, len(seeds)):
                     row = {**key, "seed_a": seeds[i], "seed_b": seeds[j], "norm_a": norms[i], "norm_b": norms[j]}
                     if ok:
-                        corr = np.linalg.svd(Cs[i].T @ Cs[j], compute_uv=False).sum()
-                        corr_identity = float(np.sum(Zs[i] * Zs[j]))
+                        inner = np.linalg.svd(Cs[i].T @ Cs[j], compute_uv=False).sum()
+                        inner_identity = float(np.sum(Zs[i] * Zs[j]))
+                        total = sizes[i] ** 2 + sizes[j] ** 2
+                        corr = inner / (sizes[i] * sizes[j])
+                        corr_identity = inner_identity / (sizes[i] * sizes[j])
                         row.update(procrustes_corr=corr, corr_identity=corr_identity,
-                                   d2=2 - 2 * corr, d2_identity=2 - 2 * corr_identity)
+                                   d2=total - 2 * inner, d2_identity=total - 2 * inner_identity)
                         pair_corr.append(corr)
                         pair_corr_identity.append(corr_identity)
                     else:
@@ -164,7 +179,7 @@ def analyse(fmt, layer, runs, seeds, start, positions, combos):
                     pair_rows.append(row)
             row = {**key, "degenerate": not ok}
             if ok:
-                Y, aligned, loss, iters = gpa(Cs)
+                Y, aligned, loss, iters = gpa(Cs, scale=float(np.mean(np.square(sizes))))
                 Y_identity = np.mean(Zs, 0)
                 row.update(gpa_objective=loss / len(Cs),
                            gpa_objective_identity=float(np.mean([np.linalg.norm(Z - Y_identity) ** 2 for Z in Zs])),
@@ -177,28 +192,29 @@ def analyse(fmt, layer, runs, seeds, start, positions, combos):
     return pair_rows, gpa_rows
 
 
-def two_way_row(A, B):
-    (Za, na), (Zb, nb) = normalise(A), normalise(B)
+def two_way_row(A, B, rescale=True):
+    (Za, na, sa), (Zb, nb, sb) = normalise(A, rescale), normalise(B, rescale)
     if Za is None or Zb is None:
         return {"norm_a": na, "norm_b": nb, "degenerate": True}
-    corr = np.linalg.svd(reduce(Za).T @ reduce(Zb), compute_uv=False).sum()
-    corr_identity = float(np.sum(Za * Zb))
+    inner = np.linalg.svd(reduce(Za).T @ reduce(Zb), compute_uv=False).sum()
+    inner_identity = float(np.sum(Za * Zb))
+    total = sa ** 2 + sb ** 2
     return {"norm_a": na, "norm_b": nb, "degenerate": False,
-            "gpa_objective": (1 - corr) / 2, "gpa_objective_identity": (1 - corr_identity) / 2,
-            "procrustes_corr": corr, "corr_identity": corr_identity}
+            "gpa_objective": (total - 2 * inner) / 4, "gpa_objective_identity": (total - 2 * inner_identity) / 4,
+            "procrustes_corr": inner / (sa * sb), "corr_identity": inner_identity / (sa * sb)}
 
 
-def analyse_pre_post(fmt, layer, runs, seeds, start, positions):
+def analyse_pre_post(fmt, layer, runs, seeds, start, positions, rescale=True):
     rows = []
     for pos in positions:
         key = {"format": fmt, "layer": layer, "space": "full", "position": pos[0], "offset": pos[1] if len(pos) > 1 else -1}
         pre = {s: matrix(runs[s], "pre", "full", pos, start) for s in seeds}
         post = {s: matrix(runs[s], "post", "full", pos, start) for s in seeds}
         for s in seeds:
-            rows.append({**key, "comparison": "pre_vs_post", "seed_a": s, "seed_b": s, **two_way_row(pre[s], post[s])})
+            rows.append({**key, "comparison": "pre_vs_post", "seed_a": s, "seed_b": s, **two_way_row(pre[s], post[s], rescale)})
         for i, a in enumerate(seeds):
             for b in seeds[i + 1:]:
-                rows.append({**key, "comparison": "post_vs_post", "seed_a": a, "seed_b": b, **two_way_row(post[a], post[b])})
+                rows.append({**key, "comparison": "post_vs_post", "seed_a": a, "seed_b": b, **two_way_row(post[a], post[b], rescale)})
     print(f"  {fmt} layer {layer} same-seed pre vs post done", flush=True)
     return rows
 
@@ -350,23 +366,131 @@ def analyse_layer(args, fmt, layer):
     if args.layers and layer == args.layer:
         diffs["pre_max_abs_diff_vs_baseline"] = baseline_diff
     print(f"{fmt} layer {layer}: {len(ref['examples'])} prompts, divergence at token {start}, {region} offsets, {diffs}", flush=True)
-    pairs, g = analyse(fmt, layer, runs, args.seeds, start, positions, LAYER_COMBOS if args.layers else COMBOS)
-    pre_post = analyse_pre_post(fmt, layer, runs, args.seeds, start, positions) if args.layers else []
+    rescale = not args.no_rescale
+    pairs, g = analyse(fmt, layer, runs, args.seeds, start, positions, LAYER_COMBOS if args.layers else COMBOS, rescale)
+    pre_post = analyse_pre_post(fmt, layer, runs, args.seeds, start, positions, rescale) if args.layers else []
     return fmt, layer, info, diffs, pairs, g, pre_post
+
+
+def load_split(args, fmt, layer, split):
+    source, base = FORMATS[fmt]
+    baseline = load_file(baseline_path(args, source, base, split))
+    runs = {}
+    for s in args.seeds:
+        path = run_path(args, source, base, s, split)
+        runs[s] = load_run(args, load_file(path), path, s, layer, baseline)
+    return runs
+
+
+def analyse_control(args, fmt, layer):
+    rescale, n, seeds = not args.no_rescale, CONTROL_SIZE, args.seeds
+    test = load_split(args, fmt, layer, "test")
+    others = {"halves": (test, slice(n, 2 * n))}
+    ref = test[seeds[0]]["examples"]
+    assert len(ref) >= 2 * n, f"{fmt}: the control needs {2 * n} test prompts, got {len(ref)}"
+    prompts = [e["ids"] for e in ref]
+    start = divergence_start(prompts)
+    if "valid" in args.control:
+        valid = load_split(args, fmt, layer, "valid")
+        others["valid"] = (valid, slice(0, n))
+        valid_ids = [e["ids"] for e in valid[seeds[0]]["examples"]]
+        assert len(valid_ids) >= n, f"{fmt}: the control needs {n} validation prompts, got {len(valid_ids)}"
+        assert all(ids[:start] == prompts[0][:start] for ids in valid_ids), f"{fmt}: validation prompts have a different header"
+        prompts = prompts + valid_ids
+    region = min(len(ids) - start for ids in prompts)
+    positions = ([("forward", j) for j in range(region)] + [("backward", j) for j in range(region)] + [(m,) for m in MEANS])
+    rows = []
+    for pos in positions:
+        key = {"format": fmt, "layer": layer, "space": "full", "position": pos[0], "offset": pos[1] if len(pos) > 1 else -1}
+        pre = matrix(test[seeds[0]], "pre", "full", pos, start)[:n]
+        post = {s: matrix(test[s], "post", "full", pos, start)[:n] for s in seeds}
+        for name in args.control:
+            runs, rows_b = others[name]
+            pre_b = matrix(runs[seeds[0]], "pre", "full", pos, start)[rows_b]
+            rows.append({**key, "comparison": CONTROLS[name], "rep": "pre", "seed_a": -1, "seed_b": -1, **two_way_row(pre, pre_b, rescale)})
+            for s in seeds:
+                post_b = matrix(runs[s], "post", "full", pos, start)[rows_b]
+                rows.append({**key, "comparison": CONTROLS[name], "rep": "post", "seed_a": s, "seed_b": s, **two_way_row(post[s], post_b, rescale)})
+        for i, a in enumerate(seeds):
+            rows.append({**key, "comparison": "same_first50", "rep": "pre_vs_post", "seed_a": a, "seed_b": a, **two_way_row(pre, post[a], rescale)})
+            for b in seeds[i + 1:]:
+                rows.append({**key, "comparison": "same_first50", "rep": "post_vs_post", "seed_a": a, "seed_b": b, **two_way_row(post[a], post[b], rescale)})
+    print(f"  {fmt} layer {layer} control done", flush=True)
+    return rows
+
+
+def analyse_baseline(args, fmt, layer):
+    rescale = not args.no_rescale
+    runs = {}
+    for state, name in zip(("refusal", "non_refusal"), FORMATS[fmt]):
+        examples = load_file(prompt_acts_path(args.model_id, name, args.capture_layers, root=args.root))["examples"]
+        runs[state] = {"examples": [{"id": e["id"], "ids": e["input_ids"].tolist(), "pre": e["resid"][layer].float().numpy()} for e in examples]}
+    refusal, non_refusal = runs["refusal"]["examples"], runs["non_refusal"]["examples"]
+    assert [e["id"] for e in refusal] == [e["id"] for e in non_refusal], f"{fmt}: refusal and non-refusal prompts are not paired by id"
+    n = len(refusal)
+    assert n % 2 == 0, f"{fmt}: odd number of prompts ({n})"
+    prompts = [e["ids"] for e in refusal + non_refusal]
+    start = divergence_start(prompts)
+    region = min(len(ids) - start for ids in prompts)
+    positions = ([("forward", j) for j in range(region)] + [("backward", j) for j in range(region)] + [(m,) for m in MEANS])
+    rows = []
+    for pos in positions:
+        key = {"format": fmt, "layer": layer, "space": "full", "position": pos[0], "offset": pos[1] if len(pos) > 1 else -1, "rep": "no_reft"}
+        R, N = (matrix(runs[state], "pre", "full", pos, start) for state in ("refusal", "non_refusal"))
+        for comparison, A, B in (("non_refusal_halves", N[:n // 2], N[n // 2:]), ("refusal_halves", R[:n // 2], R[n // 2:]), ("refusal_vs_non_refusal", R, N)):
+            rows.append({**key, "comparison": comparison, "n_prompts": len(A), **two_way_row(A, B, rescale)})
+    print(f"  {fmt} layer {layer} baseline done", flush=True)
+    return rows
+
+
+def run_baseline(args, layers):
+    needed = [prompt_acts_path(args.model_id, name, args.capture_layers, root=args.root) for fmt in args.formats for name in FORMATS[fmt]]
+    missing = [p for p in needed if not os.path.exists(p)]
+    if missing:
+        sys.exit("Missing activation files (run capture_prompt_acts.py first):\n" + "\n".join(missing))
+    out_dir = args.out_dir or (f"{args.root}/procrustes/{model_name(args.model_id)}/no-reft-baseline/"
+                               f"refusal_uncentered{'_norescale' if args.no_rescale else ''}{acts_tag(layers)}")
+    run_control(args, layers, out_dir, analyse_baseline, "baseline")
+
+
+def run_control(args, layers, out_dir, fn=analyse_control, name="control"):
+    jobs = [(args, fmt, layer) for fmt in args.formats for layer in layers]
+    if args.workers > 1:
+        with multiprocessing.get_context("spawn").Pool(min(args.workers, len(jobs))) as pool:
+            results = pool.starmap(fn, jobs, chunksize=1)
+    else:
+        results = [fn(*job) for job in jobs]
+    os.makedirs(out_dir, exist_ok=True)
+    df = pd.DataFrame([row for rows in results for row in rows])
+    df.to_csv(f"{out_dir}/{name}.csv", index=False)
+    with open(f"{out_dir}/meta.json", "w") as f:
+        json.dump({"args": vars(args)}, f, indent=1)
+    head = df[df.position.isin(MEANS) | ((df.position == "backward") & (df.offset == 0))]
+    table = head.groupby(["format", "position", "layer", "comparison", "rep"], sort=False)[["gpa_objective_identity", "gpa_objective"]].mean()
+    print("\nTwo-way GPA objective, mean over seeds or seed pairs")
+    print(table.rename(columns={"gpa_objective_identity": "no rotation", "gpa_objective": "rotated"}).to_string(float_format=lambda x: f"{x:.4f}"))
+    print(f"Wrote {out_dir}")
 
 
 def main():
     args = parse_args()
     layers = sorted(set(args.layers)) if args.layers else [args.layer]
-    suffix = acts_tag(layers) if args.layers else ""
+    if args.baseline:
+        return run_baseline(args, layers)
+    suffix = ("_norescale" if args.no_rescale else "") + ("_control" if args.control else "") + (acts_tag(layers) if args.layers else "")
     out_dir = args.out_dir or (f"{args.root}/procrustes/{model_name(args.model_id)}/{args.experiment}/"
                                f"refusal_random-resid-local{args.layer}_N{args.n}_topk{args.topk}_uncentered{suffix}")
     needed = [run_path(args, *FORMATS[fmt], s) for fmt in args.formats for s in args.seeds]
     if args.layers:
         needed += [baseline_path(args, *FORMATS[fmt]) for fmt in args.formats]
+    if args.control and "valid" in args.control:
+        needed += [run_path(args, *FORMATS[fmt], s, "valid") for fmt in args.formats for s in args.seeds]
+        needed += [baseline_path(args, *FORMATS[fmt], "valid") for fmt in args.formats]
     missing = [p for p in needed if not os.path.exists(p)]
     if missing:
         sys.exit("Missing activation files (run the capture first):\n" + "\n".join(missing))
+    if args.control:
+        return run_control(args, layers, out_dir)
     os.makedirs(out_dir, exist_ok=True)
     all_pairs, all_gpa, all_pre_post, meta = [], [], [], {"args": vars(args), "formats": {}}
     jobs = [(args, fmt, layer) for fmt in args.formats for layer in layers]

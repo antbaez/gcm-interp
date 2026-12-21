@@ -10,6 +10,7 @@ import gc
 import ast
 import gen_logits
 import re
+from data_handler import REFUSAL_RE
 
 args = argparse.ArgumentParser()
 args.add_argument('--model_id', type=str, required=True)
@@ -59,6 +60,27 @@ def generate_response(rows, model, tokenizer, max_new_tokens=256):
 def read_jsonl(name):
     with open(f"{data_dir}/{name}-train.jsonl", 'r') as file:
         return [json.loads(line) for line in file]
+
+def read_responses(path):
+    if not os.path.exists(path):
+        return {}
+    with open(path, 'r') as file:
+        return {r['id']: r for r in map(json.loads, file)}
+
+def missing_rows(rows, done, path):
+    changed = [r['id'] for r in rows if r['id'] in done and done[r['id']]['prompt'][:-1] != r['prompt']]
+    if changed:
+        raise ValueError(f"{path} has responses to different prompts for ids {changed}; remove those lines to regenerate them")
+    return [r for r in rows if r['id'] not in done]
+
+def report_refusals():
+    responses = {name: read_responses(f"{data_dir}/{name}-train-responses.jsonl") for name in (source, base)}
+    for name, wants_refusal in ((source, True), (base, False)):
+        wrong = [r for r in responses[name].values()
+                 if bool(REFUSAL_RE.match(r['prompt'][-1]['content'])) != wants_refusal]
+        print(f"{len(wrong)}/{len(responses[name])} {name} prompts were {'not refused' if wants_refusal else 'refused'}")
+        for r in wrong:
+            print(f"  id={r['id']}: {r['prompt'][0]['content']!r} -> {r['prompt'][-1]['content'][:80]!r}")
 
 def check_differing_tokens(tokenizer):
     source_rows = {r['id']: r for r in read_jsonl(source)}
@@ -114,21 +136,22 @@ if config.gen_data:
     random.seed(42)
 
     for gen in [base, source]:
-        rows = read_jsonl(gen)[:config.num_samples]
         op_file = f"{data_dir}/{gen}-train-responses.jsonl"
-        print(f'Writing responses to {op_file}')
+        all_rows = read_jsonl(gen)[:config.num_samples]
+        rows = missing_rows(all_rows, read_responses(op_file), op_file)
+        print(f'{len(all_rows) - len(rows)}/{len(all_rows)} {gen} prompts already have a response; appending {len(rows)} to {op_file}')
 
-        with open(op_file, 'w') as file:
+        with open(op_file, 'a') as file:
             for i in tqdm(range(0, len(rows), config.batch_size)):
                 batch = rows[i:i + config.batch_size]
                 rs = generate_response(batch, model, tokenizer, max_new_tokens=config.max_new_tokens)
-                for row, r in zip(batch, rs):
-                    file.write(json.dumps({
-                        "id": row['id'],
-                        "prompt": row['prompt'] + [{"role": "assistant", "content": r}]
-                    }))
-                    file.write('\n')
+                file.write(''.join(json.dumps({
+                    "id": row['id'],
+                    "prompt": row['prompt'] + [{"role": "assistant", "content": r}]
+                }) + '\n' for row, r in zip(batch, rs)))
                 file.flush()
+
+    report_refusals()
 
     del model
     del tokenizer

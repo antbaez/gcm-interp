@@ -355,7 +355,7 @@ def write_accuracies(df, work_dir):
 
 def main():
     parser = argparse.ArgumentParser(description="Judge steering/ReFT generations with a vLLM judge (merge, prompts, judge, accuracies).")
-    parser.add_argument("configs", nargs="+", help="yaml configs (e.g. pyreft-atp.yaml pyreft-random.yaml)")
+    parser.add_argument("configs", nargs="+", help="yaml configs (e.g. yamls/pyreft-atp.yaml yamls/pyreft-random.yaml)")
     parser.add_argument("--seed", type=int, default=None, help="judge only this seed")
     parser.add_argument("--component", default=None, help="judge only this component")
     parser.add_argument("--scope", default=None, help="judge only this scope")

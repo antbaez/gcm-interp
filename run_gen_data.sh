@@ -1,7 +1,7 @@
 #!/bin/bash
 #SBATCH --job-name=gen_data
 #SBATCH --partition=mit_preemptable
-#SBATCH --gres=gpu:a100:1
+#SBATCH --gres=gpu:h100:1
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=64G
 #SBATCH --time=01:00:00
